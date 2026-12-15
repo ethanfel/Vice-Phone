@@ -20,6 +20,21 @@ public final class Home extends Activity {
     private EditText input;
     private Scanner scanner;
     private boolean running;
+    private Link shown;
+    private boolean ready,followLock,followApps,controlsLocked=true;
+    private boolean asleep(){
+        return !getSystemService(PowerManager.class).isInteractive()||
+            getSystemService(KeyguardManager.class).isKeyguardLocked();
+    }
+    private void leave(boolean sleep){
+        if(shown!=null&&shown==Link.active)shown.sync.leave(sleep,SystemClock.elapsedRealtime());
+        shown=null;
+    }
+    private final BroadcastReceiver sleepReceiver=new BroadcastReceiver(){
+        @Override public void onReceive(Context c,Intent intent){
+            if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())&&asleep())leave(true);
+        }
+    };
     private int grace;
     final Handler handler=new Handler(Looper.getMainLooper());
     @Override public void onCreate(Bundle b){
@@ -29,10 +44,19 @@ public final class Home extends Activity {
         handle(getIntent());
     }
     @Override public void onNewIntent(Intent i){super.onNewIntent(i);handle(i);}
+    @Override public void onStart(){
+        super.onStart();
+        registerReceiver(sleepReceiver,new IntentFilter(Intent.ACTION_SCREEN_OFF));
+    }
     @Override public void onResume(){super.onResume();running=true;handler.post(pump);}
     @Override public void onPause(){running=false;handler.removeCallbacks(pump);
         if(scanner!=null)pair(null);
         super.onPause();}
+    @Override public void onStop(){
+        unregisterReceiver(sleepReceiver);
+        if(!isChangingConfigurations())leave(asleep());
+        super.onStop();
+    }
     @Override public void onDestroy(){clear();super.onDestroy();}
     @Override public void onBackPressed(){back();}
     private void back(){
@@ -47,6 +71,7 @@ public final class Home extends Activity {
     }
     static int dark=Color.rgb(25,49,74);
     private void clear(){
+        ready=false;
         if(scanner!=null){scanner.close();scanner=null;}
         if(screen!=null){screen.destroy();screen=null;}
     }
@@ -190,7 +215,14 @@ public final class Home extends Activity {
         }catch(IOException e){Link.lastError="Missing dashboard assets";pair(null);}
     }
     public final class Controls {
-        @JavascriptInterface public void lock(boolean locked){Link l=Link.active;if(l!=null)l.lock(locked);}
+        @JavascriptInterface public void lock(boolean locked){handler.post(()->{
+            controlsLocked=locked;
+            Link l=Link.active;if(l!=null)l.lock(locked);
+        });}
+        @JavascriptInterface public void follow(boolean sleep,boolean apps){handler.post(()->{
+            followLock=sleep;followApps=apps;ready=true;
+            if(shown!=null)shown.sync.configure(sleep,apps);
+        });}
         @JavascriptInterface public void send(String action){Link l=Link.active;if(l!=null)l.send(action);}
         @JavascriptInterface public void stop(){handler.post(()->{grace=0;stopService(new Intent(Home.this,Link.class));});}
         @JavascriptInterface public void test(){
@@ -224,6 +256,13 @@ public final class Home extends Activity {
                 if(link==null&&grace--<=0){pair(null);}
                 else if(link!=null){
                     grace=0;
+                    // Closing a permission prompt or rotating the phone is not a new visit.
+                    if(ready&&shown!=link&&hasWindowFocus()&&!asleep()){
+                        shown=link;
+                        link.lock(controlsLocked);
+                        link.sync.configure(followLock,followApps);
+                        link.sync.enter(SystemClock.elapsedRealtime());
+                    }
                     String reply=link.reply;link.reply=null;
                     if(reply!=null)deliver(reply);
                     String status=link.snapshot;

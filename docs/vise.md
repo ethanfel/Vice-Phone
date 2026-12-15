@@ -1,4 +1,4 @@
-# Vice Phone with VISE · 0.4.0
+# Vice Phone with VISE
 
 Experimental Windows x64 build for Series 1.0.2.1, including Proton. The plugin also runs under standalone ViceHook 0.9.0. Use only one loader at a time.
 

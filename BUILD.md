@@ -27,12 +27,20 @@ Packaging requires Python 3.11 or newer. Run `tools/notices` when Rust dependenc
 
 ```sh
 tools/package /path/to/ViceHook.dll
-(cd dist/0.4.0 && sha256sum --check SHA256SUMS)
+(cd dist/0.4.1 && sha256sum --check SHA256SUMS)
 ```
 
 The archive contains the mod, Android installer, optional ViceHook dependency, documentation, notices and source. The packager checks the DLL digest and uses a file allowlist.
 
 ## Tests and illustration
+
+Run the Android lock and app switch tests without a device using a JDK.
+
+```sh
+mkdir -p target/phone-test
+javac --release 11 -d target/phone-test android/java/PhoneSync.java tests/PhoneSyncTest.java
+java -cp target/phone-test local.vicephone.companion.PhoneSyncTest
+```
 
 Install Python Playwright and Google Chrome. Run `cargo build --locked`, `python3 tests/web.py` and `python3 tests/vise.py` from the repository root. The test exercises a local preview, the Android interface with simulated telemetry, grid navigation, failed input and return behavior. Run `tools/illustrate` to regenerate the README cover from the shipped web UI with synthetic data.
 

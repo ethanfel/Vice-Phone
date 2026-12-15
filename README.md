@@ -8,11 +8,15 @@ Use your Android phone to control the in-game phone in GTA VI. Open apps, switch
 >
 > Vice Phone starts with 10 app shortcuts and a separate Reminders button. Add missing shortcuts in **Options → Game app layout → Add app**. Menu sync and answering calls can be unreliable.
 
-**[Download Vice Phone 0.4.0 for PC and Android](https://github.com/ethanfel/Vice-Phone/releases/download/v0.4.0/VicePhone-0.4.0.zip)** · [APK only](https://github.com/ethanfel/Vice-Phone/releases/download/v0.4.0/VicePhone-0.4.0.apk) · [Checksums](https://github.com/ethanfel/Vice-Phone/releases/download/v0.4.0/SHA256SUMS) · [Release notes](https://github.com/ethanfel/Vice-Phone/releases/tag/v0.4.0)
+**[Download Vice Phone 0.4.1 for PC and Android](https://github.com/ethanfel/Vice-Phone/releases/download/v0.4.1/VicePhone-0.4.1.zip)** · [APK only](https://github.com/ethanfel/Vice-Phone/releases/download/v0.4.1/VicePhone-0.4.1.apk) · [Checksums](https://github.com/ethanfel/Vice-Phone/releases/download/v0.4.1/SHA256SUMS) · [Release notes](https://github.com/ethanfel/Vice-Phone/releases/tag/v0.4.1)
+
+**Already running 0.4.0 on your PC?** Install just the APK over the existing Android app. Your PC files and pairing can stay as they are.
+
+Open Vice Phone or unlock directly into it to bring up the in-game phone. Lock Android or switch away to put it away. Both behaviors are on by default. Change them independently under **Options → Game phone**. [How phone sync works](docs/guide.md#phone-controls)
 
 **Back** closes one submenu at a time. For example, leaving Snapmatic Options keeps the camera controls on Android. If the game is back on the app grid and the controls are still visible, tap **Show apps here**.
 
-**Upgrading?** Close the game, replace `VicePhone.asi` and `VicePhone/Bridge.exe` together, and install the matching APK over the existing app. Keep `VicePhone.ini` and `Paired.key`.
+**Upgrading from an older PC version?** Close the game, replace `VicePhone.asi` and `VicePhone/Bridge.exe` together, and install the matching APK over the existing app. Keep `VicePhone.ini` and `Paired.key`.
 
 **VISE 0.6.0 support is experimental.** Follow the [VISE installation steps](docs/vise.md) and keep VISE’s own compatibility DLL. The steps below are for standalone ViceHook.
 

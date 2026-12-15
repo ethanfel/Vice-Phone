@@ -13,7 +13,8 @@ def run():
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.route("**/*", lambda route: route.fulfill(path=Path("web") / (route.request.url.split("/")[-1] or "index.html")))
         page.add_init_script("""window.sent=[];
-            window.ViceAndroid={lock:()=>{},send:cmd=>sent.push(cmd)};
+            window.ViceAndroid={lock:()=>{},send:cmd=>sent.push(cmd),
+              follow:(lock,apps)=>window.follow=[lock,apps]};
             window.data={live:true,pos:[0,0],controls:true,focus:true,phone:false,call:'idle',
               viseHome:false,gridAvailable:true,menuControls:true,ack:0,result:0};
             window.tick=(changes={})=>{Object.assign(data,changes);vpUpdate(JSON.stringify(data))};
@@ -27,6 +28,21 @@ def run():
         def sent():
             return page.evaluate("sent")
         tiles = [f'{i:016x}' for i in range(1, 11)]
+        tick()
+        assert page.evaluate("window.follow") == [True, True]
+        page.locator('[data-page="settings"]').tap()
+        page.locator('#followApps').tap()
+        assert page.evaluate("window.follow") == [True, False]
+        page.reload()
+        tick()
+        assert page.evaluate("window.follow") == [True, False]
+        page.evaluate("navigate('home')")
+        expect(page.locator("#apps")).to_be_visible()
+        tick(opening=True)
+        page.locator("#apps button").first.tap()
+        assert sent() == []
+        page.locator("#shortcutCancel").tap()
+        tick(opening=False)
         tick(call="ringing")
         expect(page.locator("#callBanner")).to_be_visible()
         page.locator("#answerCall").tap()

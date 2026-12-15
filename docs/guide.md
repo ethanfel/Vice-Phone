@@ -19,7 +19,7 @@ mods/
 
 The plugin loads the bridge automatically. Launch the game the way you normally do. The supported game build is Series 1.0.2.1 (1794606036). On Proton, make sure your launcher can access the mod folder.
 
-**Updating** — Close the game. Replace `VicePhone.asi` and `VicePhone/Bridge.exe` together. Keep `VicePhone.ini` and `Paired.key`. Install the new APK over the previous version.
+**Updating from 0.4.0 to 0.4.1** only requires installing the new APK over the previous version. To update an older PC installation, close the game and replace `VicePhone.asi` and `VicePhone/Bridge.exe` together. Keep `VicePhone.ini` and `Paired.key`.
 
 **Removing** — Close the game, delete `VicePhone.asi` and the `VicePhone` subfolder, then uninstall the Android app. Other plugins may still need ViceHook.
 
@@ -49,6 +49,15 @@ The default grid has 10 shortcuts, in this order.
 If you see another app in the game, such as RydeMe or BuckMe, open **Options → Game app layout → Add app**. Leave the control profile on **App** for the standard directional pad, name the shortcut and use **↑** to move it to the same position as on the PC. You can have up to 16 shortcuts. A custom shortcut uses the selected controls and does not add a new app to the game.
 
 ## Phone controls
+
+In Vice Phone 0.4.1 for Android, **Options → Game phone** has two switches. Both start on.
+
+- **Follow lock and unlock** puts the game phone away when you lock Android and opens it when you unlock into Vice Phone. Unlocking into another app has no effect.
+- **Follow app switches** opens the game phone when you bring Vice Phone to the front and puts it away when you leave. Turn this off for lock and unlock only.
+
+Turn off both switches for manual control. If the phone stays closed after a slow first connection, tap **Open phone** once the game is ready.
+
+Automatic closing applies to phones opened through Vice Phone. From inside an app, the companion can return one level and wait for confirmation of the app grid before closing. A deeper submenu may stay open. Automatic inputs stop if the game loses focus, controls are off or a call is detected. Standalone ViceHook cannot reliably detect calls.
 
 Keep the game focused. Open shortcuts from a closed phone or the in-game app grid. A shortcut waits for the opening animation and moves to the icon one input at a time. **Cancel** stops the sequence.
 

@@ -43,6 +43,10 @@ public final class Link extends Service {
     private boolean baseline=false,arrived=false;
     private String waypoint="";
     private Boolean phone;
+    final PhoneSync sync=new PhoneSync();
+    private boolean autoReply;
+    private long autoAck=-1;
+    private int manualReplies;
     private long lostAt=0, lastAlert=0;
     volatile String snapshot,reply;
     private boolean connected=false, canAct=false, locked=true;
@@ -82,14 +86,13 @@ public final class Link extends Service {
         generation++;
     }
     void lock(boolean value){
-        handler.post(()->{
-            locked=value;
-            if(locked){
-                resetPrompt();
-                if(connected)manager.notify(1,connection("Connected to your gaming PC"));
-                if("ringing".equals(call))callAlert();
-            }
-        });
+        locked=value;
+        if(locked){
+            sync.reset();
+            resetPrompt();
+            if(connected)manager.notify(1,connection("Connected to your gaming PC"));
+            if("ringing".equals(call))callAlert();
+        }
     }
     @Override public IBinder onBind(Intent i){return null;}
     @Override public void onCreate(){
@@ -140,8 +143,8 @@ public final class Link extends Service {
             if(intent.getLongExtra("generation",-1)==generation&&connected&&canAct&&!locked&&
                 SystemClock.elapsedRealtime()-received<1100&&
                 !getSystemService(KeyguardManager.class).isDeviceLocked()){
-                if("acceptAlert".equals(op))transmit("accept");
-                else if("answerRinging".equals(op)?"ringing".equals(call):call.isEmpty())transmit("answer");
+                if("acceptAlert".equals(op))manual("accept");
+                else if("answerRinging".equals(op)?"ringing".equals(call):call.isEmpty())manual("answer");
             }
             return START_NOT_STICKY;
         }
@@ -189,6 +192,7 @@ public final class Link extends Service {
                 });
             }
             @Override public void onMessage(WebSocket ws,okio.ByteString data){
+                final long arrivedAt=SystemClock.elapsedRealtime();
                 handler.post(()->{
                     if(ws!=socket||active!=Link.this)return;
                     if(data.size()>4096){lost(ws);return;}
@@ -201,7 +205,7 @@ public final class Link extends Service {
                             trust.save(Link.this,address);
                             token=null;authenticated=true;retry=1;
                             stopDiscovery();
-                        }else receive(clear);
+                        }else receive(clear,arrivedAt);
                     }catch(Exception e){
                         if(token!=null)finish("Could not save this pairing. Scan a new code.");else lost(ws);
                     }
@@ -250,14 +254,20 @@ public final class Link extends Service {
             resetPrompt();
             if(connected){lostAt=SystemClock.elapsedRealtime();manager.notify(1,connection("Waiting for your game"));}
             connected=false;authenticated=false;snapshot=null;reply=null;baseline=false;phone=null;socket=null;
+            sync.reset();autoReply=false;autoAck=-1;manualReplies=0;
             ws.cancel();discover();
             handler.postDelayed(reconnect,retry*1000L);
             retry=Math.min(10,retry*2);
         });
     }
+    private void manual(String action){
+        sync.manual(action,SystemClock.elapsedRealtime());
+        manualReplies++;
+        transmit(action);
+    }
     void send(String action){
         handler.post(()->{
-            if(!locked&&connected&&action.matches("open|up|down|left|right|back|select|accept|decline|respond|photo|reminders|answer|tabLeft|tabRight|extra|options|gridSelect"))transmit(action);
+            if(!locked&&connected&&action.matches("open|up|down|left|right|back|select|accept|decline|respond|photo|reminders|answer|tabLeft|tabRight|extra|options|gridSelect"))manual(action);
         });
     }
     void alert(String group,int id,String body){
@@ -265,26 +275,61 @@ public final class Link extends Service {
         manager.notify(id,note(group,"Vice Phone",body).setAutoCancel(true).setTimeoutAfter(90000).build());
     }
     void testAlert(){handler.post(()->alert("test",8,"Test notification from Vice Phone"));}
-    void receive(String data){
+    void receive(String data,long arrivedAt){
         try {
             JSONObject d=new JSONObject(data);
             if(d.has("pair")){finish("Pairing expired. Scan a new code.");return;}
             if(d.has("busy")){socket.cancel();lost(socket);return;}
-            if(d.has("request")){reply=data;return;}
+            // Auto inputs are sent only with an empty reply queue. Consume their
+            // receipts here so a new WebView shortcut cannot claim a stale ack.
+            if(d.has("request")){
+                if(autoReply){
+                    autoReply=false;
+                    autoAck=d.optLong("request",-1);
+                    if(autoAck<0)sync.reset();
+                }else{
+                    if(manualReplies>0)manualReplies--;
+                    // A later accepted input may replace the previous ack between samples.
+                    if(!d.isNull("request"))autoAck=-1;
+                    reply=data;
+                }
+                return;
+            }
             if(!d.has("live"))return;
-            received=SystemClock.elapsedRealtime();
+            received=arrivedAt;
             if(!connected){manager.notify(1,connection("Connected to your gaming PC"));connected=true;}
             snapshot=data;
-            if(!d.getBoolean("live")){clearCall();prompt(false);baseline=false;phone=null;return;}
+            if(!d.getBoolean("live")){
+                // The bridge can connect before the first game tick. Retain the
+                // short foreground trigger only during that initial handshake.
+                if(baseline)sync.reset();
+                clearCall();prompt(false);baseline=false;phone=null;
+                return;
+            }
             updateCall(d.isNull("call")?"":d.optString("call"));
             prompt(!locked&&d.optBoolean("controls")&&d.optBoolean("focus")&&d.optJSONArray("pos")!=null);
             if(!d.isNull("phone")){
                 boolean shown=d.getBoolean("phone");
-                if(call.isEmpty()&&Boolean.FALSE.equals(phone)&&shown&&received-lastAlert>5000){
+                if(call.isEmpty()&&Boolean.FALSE.equals(phone)&&shown&&!sync.expectingOpen(received)&&received-lastAlert>5000){
                     lastAlert=received;alert("phone",2,"In-game phone opened");
                 }
                 phone=shown;
             }else phone=null;
+            if(autoAck>=0&&d.optLong("ack",-1)==autoAck&&d.optInt("result")!=0){
+                autoAck=-1;
+                if(d.optInt("result")!=1)sync.reset();
+            }
+            String nextAction=sync.sample(received,canAct&&(call.isEmpty()||"idle".equals(call)),
+                phone,d.isNull("grid")?null:d.getBoolean("grid"),d.optBoolean("gridReady"),
+                autoReply||autoAck>=0||manualReplies>0||SystemClock.elapsedRealtime()-received>500);
+            if(nextAction!=null){
+                autoReply=true;
+                transmit(nextAction);
+            }
+            if(Boolean.FALSE.equals(phone)&&sync.expectingOpen(received)){
+                d.put("opening",true);
+                snapshot=d.toString();
+            }
             JSONArray wp=d.optJSONArray("waypoint"),pos=d.optJSONArray("pos");
             String next=wp==null?"":Math.round(wp.getDouble(0))+","+Math.round(wp.getDouble(1));
             if(!next.equals(waypoint)){

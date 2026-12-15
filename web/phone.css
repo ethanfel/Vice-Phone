@@ -74,7 +74,7 @@ footer span{display:block;width:94px;height:4px;background:white;border-radius:5
 @media(min-width:521px){main{padding-left:32px;padding-right:32px}}
 @media(max-height:700px){.dock{padding:11px}.page{margin:10px 0}h1{margin-bottom:13px}.card{padding:15px}.pad{margin:12px auto}.pair button,.wide,.primary{min-height:45px}}
 
-#notifications {margin-bottom:20px;padding-bottom:20px;border-bottom:1px solid #ffffff22}
+#notifications,#followPhone {margin-bottom:20px;padding-bottom:20px;border-bottom:1px solid #ffffff22}
 #notifications h2 {margin-bottom:8px}
 #notifications p {margin-top:0}
 #promptHelp {color:#ebf3fc;line-height:1.35;text-wrap:balance}

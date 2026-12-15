@@ -17,7 +17,7 @@ with zipfile.ZipFile(bundle,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9
         z.write(Path('target/package/mods')/name,'mods/'+name)
     z.write(host,'dependency/ViceHook.dll')
     z.write(apk,'android/'+apk.name)
-    for item in ('.gitignore','.gitattributes','LICENSE','LICENSES/*.txt','LICENSES/ViceHook-NOTICE.md','NOTICE.md','README.md','BUILD.md','docs/cover.html','docs/cover.png','docs/social-preview.jpg','docs/guide.md','docs/vise.md','Cargo.toml','Cargo.lock','rust-toolchain.toml','VicePhone.ini','src/*.rs','src/*.cpp','src/*.hpp','third_party/vise/*','integrations/vise/*.patch','tests/*.cpp','tests/*.py','tools/build','tools/apk','tools/illustrate','tools/package','tools/notices','android/java/*.java','android/res/drawable/*.xml','android/AndroidManifest.xml','web/*'):
+    for item in ('.gitignore','.gitattributes','LICENSE','LICENSES/*.txt','LICENSES/ViceHook-NOTICE.md','NOTICE.md','README.md','BUILD.md','docs/cover.html','docs/cover.png','docs/social-preview.jpg','docs/guide.md','docs/vise.md','Cargo.toml','Cargo.lock','rust-toolchain.toml','VicePhone.ini','src/*.rs','src/*.cpp','src/*.hpp','third_party/vise/*','integrations/vise/*.patch','tests/*.cpp','tests/*.java','tests/*.py','tools/build','tools/apk','tools/illustrate','tools/package','tools/notices','android/java/*.java','android/res/drawable/*.xml','android/AndroidManifest.xml','web/*'):
         for p in sorted(Path('.').glob(item)):
             if p.is_file():z.write(p,'source/'+str(p))
 with zipfile.ZipFile(bundle) as z:

@@ -315,6 +315,7 @@ function advance(){
   if(request!=null||now<nextInput)return;
   if(!route.opened){
     if(state.phone){route.opened=true;return}
+    if(state.opening&&!route.opening)return;
     if(route.opening){
       if(now-route.begin>3600)stopLaunch('The game didn’t open its phone.');
       return;
@@ -592,6 +593,22 @@ if(window.ViceAndroid){
     navigate('home');return true;
   };
   ViceAndroid.lock(blocked);
+  if(typeof ViceAndroid.follow==='function'){
+    const lock=$('followLock'),apps=$('followApps');
+    let mode=3;
+    try{
+      const saved=localStorage.getItem('vp-follow');
+      if(/^[0-3]$/.test(saved))mode=Number(saved);
+    }catch{}
+    lock.checked=!!(mode&1);apps.checked=!!(mode&2);
+    const apply=()=>ViceAndroid.follow(lock.checked,apps.checked);
+    lock.onchange=apps.onchange=()=>{
+      try{localStorage.setItem('vp-follow',String(+lock.checked+2*apps.checked))}catch{}
+      apply();
+    };
+    $('followPhone').hidden=false;
+    apply();
+  }
   text('disconnect','Disconnect');
   $('disconnect').onclick=$('retry').onclick=()=>ViceAndroid.stop();
   $('notifications').hidden=false;

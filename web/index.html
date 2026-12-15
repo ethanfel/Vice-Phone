@@ -146,6 +146,12 @@
 <section class="page" id="settings" hidden>
 <h1>Options</h1>
 <div class="glass card">
+ <div id="followPhone" hidden>
+  <h2>Game phone</h2>
+  <label class="split" for="followLock">Follow lock and unlock<input id="followLock" type="checkbox"></label>
+  <label class="split" for="followApps">Follow app switches<input id="followApps" type="checkbox"></label>
+  <p>Unlock into Vice Phone to open the game phone. Lock to put it away. App switches also open it on return and put it away when you leave.</p>
+ </div>
  <div id="notifications" hidden>
   <h2>Android alerts</h2>
   <p>Get waypoint alerts and game call alerts with VISE. Outgoing calls may ring too. Without call detection, you’ll get phone-open alerts and a manual Answer action.</p>
@@ -169,7 +175,7 @@
  <p>Alt + Home on the PC ends this session. Start again for a new code. Pair only on trusted Wi-Fi.</p>
  <button id="android" hidden class="wide">Open Android app</button>
  <button id="disconnect" class="wide">Forget session</button>
- <p>Vice Phone · 0.4.0</p>
+ <p>Vice Phone · 0.4.1</p>
 </div>
 </section>
 <footer hidden><button data-page="home"><span></span>Apps</button></footer>
