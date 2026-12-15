@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <string>
 #include <array>
+#include "vise.hpp"
 
 namespace {
 constexpr uint32_t Build = 1794606036, Magic = 0x31504856;
@@ -37,8 +38,17 @@ enum Slot {
     Resume = 22,
     MenuControls = 23,
     Screen = 24,
+    CallScreen = 25,
+    ViseHome = 26,
+    GridData = 27,
+    GridAvailable = 61,
+    EnabledTiles = 62,
+    UnreadTiles = 63,
     QR = 64
 };
+static_assert(GridData + 34 <= GridAvailable && UnreadTiles < QR);
+static companion::Vise vise;
+static HMODULE selfModule;
 enum Flag { Player = 1, Waypoint = 2, Writable = 4, Focus = 8, Phone = 16, Driving = 32, Known = 64 };
 enum Command : unsigned { None, Open, Up, Down, Left, Right, Select, Back, Accept, Decline, Respond,
                           Photo, Reminders, Answer, TabLeft, TabRight, Extra, Options, GridSelect };
@@ -94,6 +104,7 @@ static void closeLink() {
     child = mapping = nullptr;
     lastStatus = active = ack = result = lastSample = traceStarted = 0;
     traceRequested = false;
+    vise = {};
 }
 
 static void launch(bool resume = false) {
@@ -160,7 +171,7 @@ template <class T> static bool load(uintptr_t at, T &out) {
            n == sizeof(out);
 }
 // Read only the published HUD component. Fail closed on a different layout or during a scene change.
-static unsigned phoneFlags() {
+static unsigned hudFlags() {
     if (!ptr(image))
         return 0;
     uintptr_t manager{};
@@ -202,21 +213,43 @@ static unsigned phoneFlags() {
     return 0;
 }
 
-// Optional feedback for the local TrueKeys build. Its menu.rs keeps 16 UI systems
+static unsigned phoneFlags() {
+    // Registration can outlive a transition. A confirmed grid is strongest,
+    // then the current HUD. Use VISE home as a fallback for an unknown HUD.
+    if (vise.state.grid[0]) return Known | Phone;
+    const unsigned hud = hudFlags();
+    if ((hud & Known) || !vise.state.home) return hud;
+    return vise.state.home == 2 ? Known | Phone : Known;
+}
+
+// Optional feedback for known TrueKeys builds. Their menu.rs keeps 16 UI systems
 // in SYSTEMS. Check the callback and exact CodeView ID before using its layout.
 // No hooks are installed, and no UI pointers or contents leave the plugin.
 static uintptr_t menuSystems() {
     uintptr_t cb{};
-    if (!load(image + 0x0619e1a0, cb) || !ptr(cb) || cb <= 0x43060) return 0;
-    const auto tk = cb - 0x43060;
-    constexpr std::array<unsigned char, 24> id{
-        0x52,0x53,0x44,0x53,0x22,0x55,0x1e,0x8f,0xb4,0x7d,0x7d,0x65,
-        0x4c,0x4c,0x44,0x20,0x50,0x44,0x42,0x2e,0x01,0x00,0x00,0x00};
-    auto actual = decltype(id){};
-    uint16_t mz{};
-    if ((tk & 0xffff) || !load(tk, mz) || mz != 0x5a4d ||
-        !load(tk + 0x28c594, actual) || actual != id) return 0;
-    return tk + 0x291c58;
+    if (!load(image + 0x0619e1a0, cb) || !ptr(cb)) return 0;
+    struct Layout {
+        uintptr_t callback, codeview, systems;
+        std::array<unsigned char, 24> id;
+    };
+    static constexpr Layout layouts[] = {
+        {0x43060,0x28c594,0x291c58,
+         {0x52,0x53,0x44,0x53,0x22,0x55,0x1e,0x8f,0xb4,0x7d,0x7d,0x65,
+          0x4c,0x4c,0x44,0x20,0x50,0x44,0x42,0x2e,0x01,0x00,0x00,0x00}},
+        {0x43220,0x28d64c,0x292c70,
+         {0x52,0x53,0x44,0x53,0x5d,0x2e,0x33,0x98,0x62,0x38,0xcd,0x2e,
+          0x4c,0x4c,0x44,0x20,0x50,0x44,0x42,0x2e,0x01,0x00,0x00,0x00}},
+    };
+    for (const auto &layout : layouts) {
+        if (cb <= layout.callback) continue;
+        const auto tk = cb - layout.callback;
+        std::array<unsigned char, 24> actual{};
+        uint16_t mz{};
+        if (!(tk & 0xffff) && load(tk, mz) && mz == 0x5a4d &&
+            load(tk + layout.codeview, actual) && actual == layout.id)
+            return tk + layout.systems;
+    }
+    return 0;
 }
 
 // Compare the stack that was visible just before the app shortcut with the
@@ -267,6 +300,9 @@ static void rememberGrid(DWORD now) {
     if (readScreens(systems, watch.home)) {
         watch.systems = systems;
         watch.started = now;
+        logLine("Vice Phone: monitoring the app grid");
+    } else if (!vise.readGrid) {
+        logLine("Vice Phone: menu feedback unavailable, manual grid return");
     }
 }
 static unsigned screenState(DWORD now, unsigned flags) {
@@ -386,6 +422,15 @@ static void sample(DWORD now) {
     const auto dest = waypoint ? MAP::_GET_WAYPOINT_COORDS() : Vector3{};
     const int hour = CLOCK::GET_CLOCK_HOURS(), minute = CLOCK::GET_CLOCK_MINUTES();
     const auto was = flags;
+    const auto oldCall = vise.state.call;
+    vise.probe(now);
+    vise.sample(now);
+    if (oldCall != vise.state.call) {
+        const char *names[] = {"unavailable", "idle", "ringing", "connected"};
+        char line[80];
+        std::snprintf(line, sizeof(line), "Vice Phone: VISE call screen %s", names[vise.state.call]);
+        logLine(line);
+    }
     flags = phoneFlags();
     if (mover.valid() && position(p) && std::isfinite(h) && std::isfinite(s))
         flags |= Player;
@@ -405,7 +450,18 @@ static void sample(DWORD now) {
     put(Hour, hour);
     put(Minute, minute);
     put(Flags, flags);
-    put(Screen, screenState(now, flags));
+    const auto menu = screenState(now, flags);
+    put(Screen, vise.state.grid[0] ? 2 : menu);
+    put(CallScreen, vise.state.call);
+    put(ViseHome, vise.state.home);
+    put(GridAvailable, vise.readGrid ? 1 : 0);
+    put(EnabledTiles, vise.state.enabled);
+    put(UnreadTiles, vise.state.unread);
+    put(GridData, vise.state.grid[0]);
+    if (vise.state.grid[0]) {
+        for (size_t i = 1; i < vise.state.grid.size(); ++i)
+            put(GridData + i, vise.state.grid[i]);
+    }
     putFloat(X, p.x);
     putFloat(Y, p.y);
     putFloat(Heading, h);
@@ -440,6 +496,12 @@ static bool allowed(unsigned action) {
     if (!writable || !(flags & Player) || !foreground() || !action || action >= std::size(Inputs))
         return false;
     // Incoming calls and notification prompts can arrive before the full phone HUD opens.
+    if (action == Answer && vise.state.call != companion::Unknown)
+        return vise.state.call == companion::Ringing;
+    if (action == GridSelect && vise.readGrid) {
+        const unsigned focus = vise.state.grid[1];
+        if (!focus || !(vise.state.enabled & (1u << (focus - 1)))) return false;
+    }
     if (action == Answer || action == Accept || action == Decline)
         return true;
     unsigned hud = phoneFlags();
@@ -459,6 +521,12 @@ static void commands(DWORD now) {
         result = 2; // expired or unavailable
         if (!active && now - readSlot(CommandTime) < 350 && allowed(action)) {
             if (action == GridSelect || action == Reminders) rememberGrid(now);
+            // A quick Back can land before the app-opening animation has
+            // settled. Keep the two matching non-home samples we already
+            // observed. A return still needs three stable home samples.
+            if (action == Back && watch.systems && !watch.changed &&
+                watch.previous && watch.stable >= 2 && now - watch.started <= 1800)
+                watch.changed = watch.previous;
             actionStart = now;
             active = action;
             result = 0;
@@ -514,17 +582,35 @@ static void onKey(DWORD key, WORD, BYTE, BOOL, BOOL alt, BOOL wasDown, BOOL up) 
         traceRequested = true;
 }
 
-static void scriptMain() {
+static std::wstring moduleFolder(HMODULE module) {
     wchar_t name[2048]{};
-    DWORD len = GetModuleFileNameW(GetModuleHandleW(L"ViceHook.dll"), name, 2048);
-    supported = len && len < 2048 && getGameVersion() == Build;
+    DWORD len = GetModuleFileNameW(module, name, std::size(name));
+    if (!len || len >= std::size(name)) return {};
+    std::wstring path(name, len);
+    return path.substr(0, path.find_last_of(L"\\/") + 1);
+}
+static std::wstring companionFolder() {
+    // VISE can shadow-copy the ASI or put its compatibility DLL at the root.
+    const auto core = GetModuleHandleW(L"vise_core.dll");
+    const std::wstring choices[]{core ? moduleFolder(core) : L"", moduleFolder(selfModule),
+                                  moduleFolder(GetModuleHandleW(L"ViceHook.dll"))};
+    for (unsigned i = 0; i < std::size(choices); ++i) {
+        if (choices[i].empty()) continue;
+        auto folder = choices[i] + (i == 0 ? L"plugins\\VicePhone\\" : L"VicePhone\\");
+        auto attributes = GetFileAttributesW((folder + L"Bridge.exe").c_str());
+        if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY))
+            return folder;
+    }
+    return {};
+}
+static void scriptMain() {
+    directory = companionFolder();
+    supported = !directory.empty() && getGameVersion() == Build;
     if (!supported)
-        notice("Vice Phone disabled: requires Series 1.0.2.1");
+        notice(directory.empty() ? "Vice Phone disabled: missing VicePhone/Bridge.exe"
+                                 : "Vice Phone disabled: requires Series 1.0.2.1");
     else {
         image = reinterpret_cast<uintptr_t>(getGameBase());
-        directory = std::wstring(name, len);
-        directory.resize(directory.find_last_of(L"\\/") + 1);
-        directory += L"VicePhone\\";
         const bool paired = GetFileAttributesW((directory + L"Paired.key").c_str()) != INVALID_FILE_ATTRIBUTES;
         if (paired && GetPrivateProfileIntW(L"Phone", L"AutoStart", 1, (directory + L"VicePhone.ini").c_str()))
             launch(true);
@@ -586,6 +672,7 @@ static void scriptMain() {
 
 BOOL APIENTRY DllMain(HMODULE m, DWORD event, LPVOID) {
     if (event == DLL_PROCESS_ATTACH) {
+        selfModule = m;
         scriptRegister(m, scriptMain);
         keyboardHandlerRegister(onKey);
     }

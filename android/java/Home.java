@@ -22,14 +22,29 @@ public final class Home extends Activity {
     private boolean running;
     private int grace;
     final Handler handler=new Handler(Looper.getMainLooper());
-    @Override public void onCreate(Bundle b){super.onCreate(b);handle(getIntent());}
+    @Override public void onCreate(Bundle b){
+        super.onCreate(b);
+        if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::back);
+        handle(getIntent());
+    }
     @Override public void onNewIntent(Intent i){super.onNewIntent(i);handle(i);}
     @Override public void onResume(){super.onResume();running=true;handler.post(pump);}
     @Override public void onPause(){running=false;handler.removeCallbacks(pump);
         if(scanner!=null)pair(null);
         super.onPause();}
     @Override public void onDestroy(){clear();super.onDestroy();}
-    @Override public void onBackPressed(){if(scanner!=null){pair(null);return;}if(screen!=null&&screen.canGoBack())screen.goBack();else super.onBackPressed();}
+    @Override public void onBackPressed(){back();}
+    private void back(){
+        if(scanner!=null){pair(null);return;}
+        WebView view=screen;
+        if(view==null){finish();return;}
+        // A game submenu doesn't add an entry to WebView's history. Repeated
+        // system Back presses must still reach the current app panel.
+        view.evaluateJavascript("window.vpBack ? window.vpBack() : false", handled->{
+            if(screen==view&&running&&"false".equals(handled))moveTaskToBack(true);
+        });
+    }
     static int dark=Color.rgb(25,49,74);
     private void clear(){
         if(scanner!=null){scanner.close();scanner=null;}

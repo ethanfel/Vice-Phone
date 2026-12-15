@@ -101,6 +101,7 @@ def run():
             expect(page.locator('#padPhoto')).to_be_hidden()
             page.screenshot(path='target/qa/reminders390.png')
             page.locator('footer button').tap()
+            expect(page.locator('#home')).to_be_visible()
             expect(page.locator('#appName')).to_have_text('Snapmatic')
             page.locator('.shortcut').nth(8).tap()
             expect(page.locator('#currentApp')).to_have_text('WAiNK')

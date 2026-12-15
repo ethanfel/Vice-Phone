@@ -53,11 +53,14 @@ def check_shortcuts(page):
         for action in ['options','extra','tabLeft','tabRight']:
             assert page.locator('#buttons [data-cmd="'+action+'"]').is_disabled()
         page.evaluate('k=>{mock[k]=true;tock()}',flag)
-    # No screen feedback. A no-op button can't add a phantom submenu.
+    # A missing menu signal must leave any app's controls usable after Back.
     page.locator('#menuActions [data-cmd="extra"]').tap()
     page.wait_for_timeout(360)
     assert page.evaluate('vpEvents.pop()')=='extra'
     page.locator('footer button').tap()
+    expect(page.locator('#alreadyHome')).to_have_text('Show apps here')
+    expect(page.locator('#currentApp')).to_have_text('News')
+    page.locator('#alreadyHome').tap()
     expect(page.locator('#home')).to_be_visible()
     assert page.evaluate('vpEvents')==['right','right','down','select','back']
     page.locator('#match').tap()
@@ -74,6 +77,9 @@ def check_shortcuts(page):
     expect(page.locator('#remote')).to_be_visible()
     page.evaluate('mock.reject=false')
     page.go_back()
+    expect(page.locator('#alreadyHome')).to_have_text('Show apps here')
+    expect(page.locator('#currentApp')).to_have_text('My settings')
+    page.locator('#alreadyHome').tap()
     expect(page.locator('#home')).to_be_visible()
     assert page.evaluate('vpEvents.slice(7)')==['back','back']
     page.locator('#reminderBar').tap()
@@ -101,5 +107,29 @@ def check_shortcuts(page):
     expect(page.locator('#home')).to_be_visible()
     assert page.evaluate('vpEvents.slice(11)')==['gridSelect']
     print('Grid restoration from the PC returned to the icons with no extra Back.')
+    # Exact reported route. The host can accept commands with grid unknown,
+    # including two levels of navigation inside Snapmatic.
+    page.evaluate('mock.grid=null;tock()')
+    page.locator('.shortcut').nth(5).tap()
+    expect(page.locator('#currentApp')).to_have_text('Snapmatic')
+    page.locator('#menuActions [data-cmd=options]').tap()
+    page.wait_for_timeout(350)
+    page.locator('#buttons [data-cmd=back]').tap()
+    expect(page.locator('#alreadyHome')).to_have_text('Show apps here')
+    expect(page.locator('#currentApp')).to_have_text('Snapmatic')
+    expect(page.locator('#menuActions [data-cmd=options]')).to_be_enabled()
+    page.locator('#padArea [data-cmd=select]').tap()
+    page.wait_for_timeout(350)
+    assert page.evaluate('vpBack()')
+    expect(page.locator('#alreadyHome')).to_have_text('Show apps here')
+    expect(page.locator('#remote')).to_be_visible()
+    assert page.evaluate('vpBack()')
+    page.wait_for_function('()=>returning===null')
+    assert page.evaluate('vpEvents.slice(12)')==['gridSelect','options','back','select','back','back']
+    page.evaluate('mock.grid=true;tock()')
+    expect(page.locator('#home')).to_be_visible()
+    assert page.evaluate('vpEvents.length')==18
+    assert not page.evaluate('vpBack()')
+    print('Unknown submenu depth kept controls until delayed grid confirmation.')
     page.evaluate('clearInterval(poller)')
     print('Saved layout migration, all grid paths, matching, return, rejection and focus loss passed.')

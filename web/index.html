@@ -21,6 +21,10 @@
 <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
 <symbol id="camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4q1 0 1 1v11q0 1-1 1H3q-1 0-1-1V8q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></symbol>
 <symbol id="display" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4"/></symbol>
+<symbol id="rideIcon" viewBox="0 0 24 24"><path d="M3 16v-6l3-6h12l3 6v6H3zm0-6h18M6 17v2m12-2v2M6 13h2m8 0h2"/></symbol>
+<symbol id="moneyIcon" viewBox="0 0 24 24"><path d="M17 7c-2-3-10-3-10 1s10 3 10 8-8 4-11 1m6-15v20"/></symbol>
+<symbol id="scooterIcon" viewBox="0 0 24 24"><circle cx="5" cy="17" r="3"/><circle cx="19" cy="17" r="3"/><path d="M5 17h8l5-7m1 7L16 4h-4"/></symbol>
+<symbol id="estateIcon" viewBox="0 0 24 24"><path d="M2 11l10-8 10 8m-17-2v11h5v-6h4v6h5V9"/></symbol>
 <symbol id="chat" viewBox="0 0 64 64"><path fill="white" fill-rule="evenodd" stroke="none" d="M32 9a23 23 0 0 1 11 43l-9 6v-4h-2a23 23 0 0 1 0-45M21 27a4 4 0 1 0 0 8 4 4 0 1 0 0-8m11 0a4 4 0 1 0 0 8 4 4 0 1 0 0-8m11 0a4 4 0 1 0 0 8 4 4 0 1 0 0-8"/></symbol>
 <symbol id="phoneIcon" viewBox="0 0 64 64"><g transform="rotate(10 32 32)"><path fill="currentColor" stroke="none" d="M16 12q-10 9 4 27t25 14l5-4-9-11-6 4Q26 36 23 27l5-5Z"/><path d="m19 10 11 11m14 15 9 11" stroke-width="2.8"/></g></symbol>
 <symbol id="camIcon" viewBox="0 0 64 64"><path fill="white" fill-rule="evenodd" stroke="none" d="M12 20q0-2 2-2h10l4-5h12l4 5h6q3 0 3 3v27q0 3-3 3H14q-3 0-3-3ZM33 24a11 11 0 1 0 .1 22A11 11 0 0 0 33 24m0 3a8 8 0 1 1-.1 16A8 8 0 0 1 33 27M13 13h8v3h-8z"/></symbol>
@@ -40,6 +44,7 @@
 <symbol id="backIcon" viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2"/></symbol>
 </defs></svg>
 <main>
+<aside id="callBanner" role="status" hidden><span id="callText"></span><button data-cmd="answer" id="answerCall">Answer</button></aside>
 <header><strong>Vice Phone</strong><time id="clock">--:--</time><span id="status" role="status">Connecting</span></header>
 <section id="home">
 <nav>
@@ -143,15 +148,16 @@
 <div class="glass card">
  <div id="notifications" hidden>
   <h2>Android alerts</h2>
-  <p>Get alerts when the in-game phone opens or your waypoint changes. Expand the connection notification for Answer call or Accept alert.</p>
+  <p>Get waypoint alerts and game call alerts with VISE. Outgoing calls may ring too. Without call detection, you’ll get phone-open alerts and a manual Answer action.</p>
   <button id="alert" class="wide">Test Android notification</button>
  </div>
  <details id="layout"><summary>Game app layout</summary>
-  <p>Match the order on your PC. Choose the controls for each position. The game doesn’t share its app list.</p>
+  <p id="layoutHelp">Match the order on your PC. Choose the controls for each position.</p>
+  <label class="split" id="syncSetting" for="syncGrid" hidden>Use live selection<input id="syncGrid" type="checkbox" checked></label>
   <div id="editSlots"></div>
   <div class="pair"><button id="addApp">Add app</button><button id="defaults">Reset layout</button></div>
   <label class="split" for="remember">Keep selection after closing<input id="remember" type="checkbox"></label>
-  <p>Off starts from the first icon each time. If the white rings differ, tap Match PC on the launcher and tap the icon highlighted in the game.</p>
+  <p id="manualHelp">Off starts from the first icon each time. If the white rings differ, tap Match PC on the launcher and tap the icon highlighted in the game.</p>
  </details>
  <h2>Distance and speed</h2>
  <div class="pair"><button id="metric">Metric</button><button id="imperial">Imperial</button></div>
@@ -159,10 +165,11 @@
  <p id="permission"></p>
  <div class="split"><span>Game input</span><b id="focus">—</b></div>
  <div class="split"><span>Phone HUD</span><b id="hud">—</b></div>
+ <div class="split"><span>Phone feedback</span><b id="feedback">—</b></div>
  <p>Alt + Home on the PC ends this session. Start again for a new code. Pair only on trusted Wi-Fi.</p>
  <button id="android" hidden class="wide">Open Android app</button>
  <button id="disconnect" class="wide">Forget session</button>
- <p>Vice Phone · 0.3.3</p>
+ <p>Vice Phone · 0.4.0-rc.2</p>
 </div>
 </section>
 <footer hidden><button data-page="home"><span></span>Apps</button></footer>

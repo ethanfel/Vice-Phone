@@ -9,3 +9,5 @@ Vice Phone is an independent companion mod. It is not affiliated with Rockstar G
 - The phone visibility layout, menu stack layout and input identifiers are adapted from [FiveNine/truekeys](https://github.com/FiveNine/truekeys/tree/ac22e39841aaa91f35fc12a8f1fe5dbaf65bc153), phone_hud.rs, menu.rs and data/actions.tsv, under GPL-3.0. The C++ plugin implementation is provided with source under GPL-3.0 in LICENSES/GPL-3.0.txt.
 - The Rust helper's dependency notices are in LICENSES/Rust.txt. Android uses OkHttp 4.12.0 and Okio 3.9.1 by Square and contributors, Kotlin stdlib 2.2.0 and annotations 23.0.0 by JetBrains and contributors, under Apache 2.0. See LICENSES/Apache-2.0.txt.
 - The in-app QR reader uses ZXing Core 3.5.3 from the ZXing authors, under Apache 2.0. See LICENSES/Apache-2.0.txt.
+
+- [VISE 0.6.0](https://github.com/letilav0/VISE/tree/v0.6.0) by letilav0 supplies the C headers in `third_party/vise`. This preview extends `game_ui.hpp` with an optional grid snapshot. The companion source includes the matching core patch and tests. See [the MIT license](LICENSES/VISE.txt).

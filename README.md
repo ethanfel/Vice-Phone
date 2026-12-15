@@ -6,11 +6,13 @@ Use your Android phone to control the in-game phone in GTA VI. Open apps, switch
 
 > **Work in progress (WIP)**
 >
-> Vice Phone includes 10 app shortcuts and a separate Reminders button. It can't detect newly unlocked apps. Add missing shortcuts in **Options → Game app layout → Add app**. Menu sync and answering calls can be unreliable.
+> The stable version includes 10 app shortcuts and a separate Reminders button. It can't detect newly unlocked apps. Add missing shortcuts in **Options → Game app layout → Add app**. Menu sync and answering calls can be unreliable.
 
-**[Download the mod and Android app](https://github.com/ethanfel/Vice-Phone/releases/download/v0.3.3/VicePhone-0.3.3.zip)** · [APK only](https://github.com/ethanfel/Vice-Phone/releases/download/v0.3.3/VicePhone-0.3.3.apk) · [All releases](https://github.com/ethanfel/Vice-Phone/releases)
+**[Download stable 0.3.3 and Android app](https://github.com/ethanfel/Vice-Phone/releases/download/v0.3.3/VicePhone-0.3.3.zip)** · [APK only](https://github.com/ethanfel/Vice-Phone/releases/download/v0.3.3/VicePhone-0.3.3.apk) · [All releases](https://github.com/ethanfel/Vice-Phone/releases)
 
-**Requirements** — GTA VI Series build 1.0.2.1, a launcher that loads ViceHook 0.9.0 (included), and Android 8 or newer with a current WebView. Tested on Linux with GE-Proton 11-17. TrueKeys is optional.
+Testing **0.4.0-rc.2** with VISE? Use the [VISE installation steps](docs/vise.md) and keep VISE’s own compatibility DLL. The stable download above uses standalone ViceHook.
+
+**Requirements for standalone installations** — GTA VI Series build 1.0.2.1, a launcher that loads ViceHook 0.9.0 (included), and Android 8 or newer with a current WebView. Tested on Linux with GE-Proton 11-17. TrueKeys is optional.
 
 ## Install and pair
 

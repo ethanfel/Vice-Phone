@@ -1,4 +1,4 @@
-// The script thread is the only writer of slots 0..15. Aligned words are atomic.
+// The script thread is the only writer of slots 0..15 and 23..63.
 // Slot 2 is odd during a telemetry update. Slot 18 commits one phone command.
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
@@ -127,15 +127,76 @@ impl Link {
         }
         let flag = |n: u32| self.get(5) & n != 0;
         let f = |i| f32::from_bits(self.get(i));
-        let v = json!({
+        let mut v = json!({
             "live":true,"preview":cfg!(not(windows)),
             "time": (self.get(3)<24 && self.get(4)<60).then(||format!("{:02}:{:02}",self.get(3),self.get(4))),
             "pos":flag(1).then(||[f(6),f(7)]),"heading":f(8),"speed":f(9),
             "waypoint":flag(2).then(||[f(10),f(11)]),"vehicle":flag(32),"phone":flag(64).then(||flag(16)),
             "controls":flag(4),"focus":flag(8),"ack":self.get(12),"result":self.get(13),
             "menuControls":self.get(23)>=1,"screenFeedback":self.get(23)==2,
-            "grid":match self.get(24) {1=>Some(false),2=>Some(true),_=>None}
+            "grid":match self.get(24) {1=>Some(false),2=>Some(true),_=>None},
+            "call":match self.get(25) {1=>Some("idle"),2=>Some("ringing"),3=>Some("connected"),_=>None},
+            "viseHome":match self.get(26) {1=>Some(false),2=>Some(true),_=>None},
+            "gridAvailable":self.get(61)==1
         });
+        let n = self.get(27) as usize;
+        let selected = self.get(28) as usize;
+        if v["phone"] == true
+            && v["grid"] == true
+            && v["viseHome"] == true
+            && (1..=16).contains(&n)
+            && (1..=n).contains(&selected)
+        {
+            let tiles: Vec<_> = (0..n)
+                .map(|i| format!("{:08x}{:08x}", self.get(29 + i), self.get(45 + i)))
+                .collect();
+            v["tiles"] = json!(tiles);
+            v["selected"] = json!(selected - 1);
+            v["enabledTiles"] = json!(self.get(62) & 0xffff);
+            v["unreadTiles"] = json!(self.get(63) & 0xffff);
+            v["gridReady"] = json!(true);
+        }
         (seq == self.get(2)).then_some(v)
+    }
+}
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vise_feedback_is_optional_and_bounded() {
+        let link = Link::preview();
+        let old = link.snapshot().unwrap();
+        assert!(old["call"].is_null() && old["viseHome"].is_null());
+        link.set(5, 64 | 16);
+        for (i, v) in [
+            (24, 2),
+            (25, 2),
+            (26, 2),
+            (27, 2),
+            (28, 2),
+            (29, 0xdeadbeef),
+            (45, 42),
+            (62, 3),
+            (63, 2),
+        ] {
+            link.set(i, v);
+        }
+        let live = link.snapshot().unwrap();
+        assert_eq!(live["call"], "ringing");
+        assert_eq!(live["selected"], 1);
+        assert_eq!(live["tiles"][0], "deadbeef0000002a");
+        assert_eq!(live["enabledTiles"], 3);
+        assert_eq!(live["unreadTiles"], 2);
+        link.set(25, 3);
+        link.set(28, 3);
+        assert_eq!(link.snapshot().unwrap()["call"], "connected");
+        assert!(link.snapshot().unwrap().get("tiles").is_none());
+        link.set(27, 17);
+        assert!(link.snapshot().unwrap().get("selected").is_none());
+        link.set(27, 16);
+        link.set(5, 64);
+        assert!(link.snapshot().unwrap().get("tiles").is_none());
     }
 }

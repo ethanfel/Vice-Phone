@@ -29,11 +29,16 @@ static bool paired, done;
 static unsigned char pixels[720 * 720];
 static unsigned frame, opens;
 static bool ringing;
+static int tile, depth;
+#ifdef VICEPHONE_VISE_FIXTURE
+extern "C" __declspec(dllimport) void fixture(int tile, unsigned call, int home);
+static bool answered;
+#endif
 static DWORD gridReadyAt;
 static bool mockPrompts;
 // Exercise the plugin's guarded screen observation with synthetic menu objects.
 // The first screen is the app grid, the second is an app or any of its submenus.
-static void mockMenu(bool app) {
+static void mockMenu(bool app, bool oldBuild = false) {
     auto address = reinterpret_cast<uintptr_t>(base);
     auto tk = address + 0x01000000;
     auto ui = address + 0x02000000;
@@ -41,11 +46,13 @@ static void mockMenu(bool app) {
     auto row = ui + 0x200;
     auto set = [](uintptr_t p, uintptr_t v) { memcpy(reinterpret_cast<void *>(p), &v, sizeof(v)); };
     auto word = [](uintptr_t p, unsigned v) { memcpy(reinterpret_cast<void *>(p), &v, sizeof(v)); };
-    set(address + 0x619e1a0, tk + 0x43060);
+    set(address + 0x619e1a0, tk + (oldBuild ? 0x43060 : 0x43220));
     word(tk, 0x5a4d);
     const unsigned char codeview[] = {82,83,68,83,34,85,30,143,180,125,125,101,76,76,68,32,80,68,66,46,1,0,0,0};
-    memcpy(reinterpret_cast<void *>(tk + 0x28c594), codeview, sizeof(codeview));
-    set(tk + 0x291c58, ui);
+    const unsigned char updated[] = {82,83,68,83,93,46,51,152,98,56,205,46,76,76,68,32,80,68,66,46,1,0,0,0};
+    memcpy(reinterpret_cast<void *>(tk + (oldBuild ? 0x28c594 : 0x28d64c)),
+           oldBuild ? codeview : updated, sizeof(codeview));
+    set(tk + (oldBuild ? 0x291c58 : 0x292c70), ui);
     set(ui, address + 0x619e180);
     word(ui + 0x5c, 1);
     set(ui + 0x60, table);
@@ -124,13 +131,16 @@ VH_API uint64_t *nativeCall() {
         if (nargs == 3 && !args[0] && args[2] == std::bit_cast<unsigned>(1.f)) {
             // Simulate one key edge per pulse, including a real grid and app back-stack.
             static unsigned lastFrame, lastKey;
-            static int index = 0, depth = 0;
+            auto &index = tile;
             const bool edge = args[1] != lastKey || frame - lastFrame > 1;
             lastKey = unsigned(args[1]);
             lastFrame = frame;
             if (edge) {
                 if (ringing && lastKey == 0x4cf871d0) {
                     ringing = false;
+#ifdef VICEPHONE_VISE_FIXTURE
+                    answered = true;
+#endif
                     hud[58] = 0;
                     line("CALL PICKED UP");
                 } else if (lastKey == Inputs[Open]) {
@@ -216,6 +226,13 @@ VH_API void scriptWait(DWORD) {
             line("MENU PROMPTS");
         } else line("GRID WITHOUT PROMPTS");
     }
+#ifdef VICEPHONE_VISE_FIXTURE
+    if (GetFileAttributesW(L"endcall") != INVALID_FILE_ATTRIBUTES && DeleteFileW(L"endcall")) {
+        answered = ringing = false;
+        hud[58] = 0;
+    }
+    fixture(tile, ringing ? 1 : answered ? 2 : 0, !depth && !gridReadyAt && hud[58] == 2 && !ringing);
+#endif
     if (paired && !done) {
         FILE *file = fopen("screen.pgm", "wb");
         fprintf(file, "P5\n720 720\n255\n");
@@ -247,7 +264,15 @@ int main() {
             fclose(f);
         }
     }
+    image = reinterpret_cast<uintptr_t>(base);
+    mockMenu(false, true);
+    if (menuSystems() != image + 0x1000000 + 0x291c58) return 2;
     mockMenu(false);
+    if (menuSystems() != image + 0x1000000 + 0x292c70) return 3;
+    base[0x1000000 + 0x28d64c + 4] ^= 1;
+    if (menuSystems()) return 4;
+    mockMenu(false);
+    image = 0;
     DllMain(nullptr, DLL_PROCESS_ATTACH, nullptr);
     run();
     return 1;

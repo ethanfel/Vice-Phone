@@ -1,0 +1,96 @@
+"""Simulate the Android JavaScript bridge. No game, pairing secrets or network required."""
+import shutil
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+
+def run():
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=shutil.which("google-chrome-stable"))
+        page = browser.new_page(viewport={"width": 360, "height": 720}, is_mobile=True, has_touch=True)
+        page.set_default_timeout(2500)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.route("**/*", lambda route: route.fulfill(path=Path("web") / (route.request.url.split("/")[-1] or "index.html")))
+        page.add_init_script("""window.sent=[];
+            window.ViceAndroid={lock:()=>{},send:cmd=>sent.push(cmd)};
+            window.data={live:true,pos:[0,0],controls:true,focus:true,phone:false,call:'idle',
+              viseHome:false,gridAvailable:true,menuControls:true,ack:0,result:0};
+            window.tick=(changes={})=>{Object.assign(data,changes);vpUpdate(JSON.stringify(data))};
+            window.ack=()=>{vpUpdate(JSON.stringify({request:data.ack+1}));tick({ack:data.ack+1,result:1})};""")
+        page.goto("http://phone.test/")
+        def tick(**kw):
+            page.evaluate("d=>tick(d)", kw)
+        def ack():
+            page.evaluate("ack()")
+            page.wait_for_timeout(340)
+        def sent():
+            return page.evaluate("sent")
+        tiles = [f'{i:016x}' for i in range(1, 11)]
+        tick(call="ringing")
+        expect(page.locator("#callBanner")).to_be_visible()
+        page.locator("#answerCall").tap()
+        assert sent() == ["answer"]
+        ack()
+        tick(call="connected")
+        expect(page.locator("#answerCall")).to_be_hidden()
+        tick(call="idle")
+        expect(page.locator("#callBanner")).to_be_hidden()
+        page.locator("#apps button").nth(2).tap()
+        assert sent()[-1] == "open"
+        ack()
+        tick(phone=True, grid=True, gridReady=True, viseHome=True, tiles=tiles,
+             selected=1, enabledTiles=511, unreadTiles=1)
+        page.wait_for_timeout(310)
+        tick()
+        assert sent()[-1] == "right"
+        expect(page.locator("#match")).to_be_hidden()
+        expect(page.locator(".unread")).to_have_attribute("aria-label", "WhatUp")
+        expect(page.locator("#apps button").nth(9)).to_be_disabled()
+        ack()
+        tick()
+        assert sent() == ["answer", "open", "right"]
+        tick(selected=2)
+        assert sent()[-1] == "gridSelect"
+        ack()
+        tick(grid=None, tiles=None, selected=None)
+        expect(page.locator("#currentApp")).to_have_text("Camera")
+        page.locator("footer button").tap()
+        assert sent()[-1] == "back"
+        ack()
+        page.wait_for_timeout(720)
+        tick()
+        expect(page.locator("#currentApp")).to_be_visible()
+        tick(grid=True, tiles=tiles, selected=2)
+        expect(page.locator("#apps")).to_be_visible()
+        page.locator("#apps button").nth(3).tap()
+        assert sent()[-1] == "right"
+        ack()
+        tick()
+        page.wait_for_timeout(1460)
+        tick()
+        assert sent().count("gridSelect") == 1 and sent().count("right") == 2
+        expect(page.locator("#shortcutCancel")).to_be_hidden()
+        # Stable labels must follow a reordered app. Newly unlocked IDs get no guessed name.
+        tick(tiles=[tiles[2], tiles[1], "aaaabbbb00000001"], selected=0)
+        expect(page.locator(".picked")).to_have_attribute("aria-label", "Camera")
+        expect(page.locator("#apps button").nth(2)).to_have_attribute("aria-label", "App 3")
+        page.locator('nav [data-page="settings"]').tap()
+        page.locator("#layout summary").tap()
+        page.locator(".slot select").last.select_option("ryde")
+        assert page.locator(".slot").count() == 3
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.locator("#syncGrid").uncheck()
+        assert page.locator(".slot").count() == 10
+        page.locator("#syncGrid").check()
+        assert page.locator(".slot input").last.input_value() == "RydeMe"
+        tick(call="ringing")
+        tick(live=False)
+        expect(page.locator("#callBanner")).to_be_hidden()
+        assert not errors, errors
+        browser.close()
+        print("Calls, live grid, missed input, return, badges and profile isolation passed.")
+
+
+if __name__ == "__main__":
+    run()

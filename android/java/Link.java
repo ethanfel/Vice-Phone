@@ -2,6 +2,8 @@ package local.vicephone.companion;
 
 import android.app.*;
 import android.content.*;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
 import android.os.*;
 import java.util.regex.*;
 import java.util.concurrent.TimeUnit;
@@ -44,6 +46,36 @@ public final class Link extends Service {
     private long lostAt=0, lastAlert=0;
     volatile String snapshot,reply;
     private boolean connected=false, canAct=false, locked=true;
+    private String call="";
+    private static final int CALL_NOTIFICATION=5;
+    private final Runnable expireCall=()->clearCall();
+    private void clearCall(){
+        handler.removeCallbacks(expireCall);
+        if("ringing".equals(call))manager.cancel(CALL_NOTIFICATION);
+        call="";
+    }
+    private void callAlert(){
+        if(!manager.areNotificationsEnabled())return;
+        Notification.Builder n=note("calls","In-game call","Check the call on your PC")
+            .setCategory(Notification.CATEGORY_CALL).setOnlyAlertOnce(true).setTimeoutAfter(30000);
+        if(canAct&&!locked)n.addAction(button(23,"answerRinging","Answer"));
+        manager.notify(CALL_NOTIFICATION,n.build());
+    }
+    private void updateCall(String next){
+        if(!call.equals(next)){
+            clearCall();
+            call=next;
+            if("ringing".equals(call)){
+                manager.cancel(2);
+                callAlert();
+            }
+            manager.notify(1,connection("Connected to your gaming PC"));
+        }
+        if("ringing".equals(call)){
+            handler.removeCallbacks(expireCall);
+            handler.postDelayed(expireCall,2200);
+        }
+    }
     private long generation;
     private void resetPrompt(){
         canAct=false;
@@ -52,7 +84,11 @@ public final class Link extends Service {
     void lock(boolean value){
         handler.post(()->{
             locked=value;
-            if(locked){resetPrompt();if(connected)manager.notify(1,connection("Connected to your gaming PC"));}
+            if(locked){
+                resetPrompt();
+                if(connected)manager.notify(1,connection("Connected to your gaming PC"));
+                if("ringing".equals(call))callAlert();
+            }
         });
     }
     @Override public IBinder onBind(Intent i){return null;}
@@ -61,6 +97,10 @@ public final class Link extends Service {
         manager=getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,"PC connection",NotificationManager.IMPORTANCE_LOW));
         manager.createNotificationChannel(new NotificationChannel("phone","In-game phone activity",NotificationManager.IMPORTANCE_DEFAULT));
+        NotificationChannel calls=new NotificationChannel("calls","In-game calls",NotificationManager.IMPORTANCE_HIGH);
+        calls.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+            new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build());
+        manager.createNotificationChannel(calls);
         manager.createNotificationChannel(new NotificationChannel("route","Waypoints",NotificationManager.IMPORTANCE_DEFAULT));
         manager.createNotificationChannel(new NotificationChannel("test","Test notification",NotificationManager.IMPORTANCE_DEFAULT));
     }
@@ -79,7 +119,7 @@ public final class Link extends Service {
     private Notification connection(String text){
         Notification.Builder n=note(CHANNEL,"Vice Phone",text).setOngoing(true).setOnlyAlertOnce(true);
         if(canAct&&!locked){
-            n.addAction(button(21,"manual","Answer call"));
+            if(call.isEmpty())n.addAction(button(21,"manual","Answer call"));
             n.addAction(button(22,"acceptAlert","Accept alert"));
         }
         return n.addAction(button(1,STOP,"Disconnect")).build();
@@ -87,17 +127,21 @@ public final class Link extends Service {
     private void prompt(boolean allowed){
         boolean changed=canAct!=allowed;
         canAct=allowed;
-        if(changed)manager.notify(1,connection("Connected to your gaming PC"));
+        if(changed){
+            manager.notify(1,connection("Connected to your gaming PC"));
+            if("ringing".equals(call))callAlert();
+        }
     }
     @Override public int onStartCommand(Intent intent,int flags,int id){
         if(intent==null||STOP.equals(intent.getAction())){finish("Disconnected");return START_NOT_STICKY;}
         String op=intent.getAction();
-        if("manual".equals(op)||"acceptAlert".equals(op)){
+        if("manual".equals(op)||"answerRinging".equals(op)||"acceptAlert".equals(op)){
             if(active!=this){stopSelf();return START_NOT_STICKY;}
             if(intent.getLongExtra("generation",-1)==generation&&connected&&canAct&&!locked&&
                 SystemClock.elapsedRealtime()-received<1100&&
                 !getSystemService(KeyguardManager.class).isDeviceLocked()){
-                transmit("manual".equals(op)?"answer":"accept");
+                if("acceptAlert".equals(op))transmit("accept");
+                else if("answerRinging".equals(op)?"ringing".equals(call):call.isEmpty())transmit("answer");
             }
             return START_NOT_STICKY;
         }
@@ -202,6 +246,7 @@ public final class Link extends Service {
     void lost(WebSocket ws){
         handler.post(()->{
             if(ws!=socket||active!=this)return;
+            clearCall();
             resetPrompt();
             if(connected){lostAt=SystemClock.elapsedRealtime();manager.notify(1,connection("Waiting for your game"));}
             connected=false;authenticated=false;snapshot=null;reply=null;baseline=false;phone=null;socket=null;
@@ -230,11 +275,12 @@ public final class Link extends Service {
             received=SystemClock.elapsedRealtime();
             if(!connected){manager.notify(1,connection("Connected to your gaming PC"));connected=true;}
             snapshot=data;
-            if(!d.getBoolean("live")){prompt(false);baseline=false;phone=null;return;}
+            if(!d.getBoolean("live")){clearCall();prompt(false);baseline=false;phone=null;return;}
+            updateCall(d.isNull("call")?"":d.optString("call"));
             prompt(!locked&&d.optBoolean("controls")&&d.optBoolean("focus")&&d.optJSONArray("pos")!=null);
             if(!d.isNull("phone")){
                 boolean shown=d.getBoolean("phone");
-                if(Boolean.FALSE.equals(phone)&&shown&&received-lastAlert>5000){
+                if(call.isEmpty()&&Boolean.FALSE.equals(phone)&&shown&&received-lastAlert>5000){
                     lastAlert=received;alert("phone",2,"In-game phone opened");
                 }
                 phone=shown;

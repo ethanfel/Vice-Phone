@@ -32,7 +32,7 @@ function navigate(next){
   else if(next==='home'&&history.state?.page){history.back();return}
   show(next);
 }
-// Browser/Android Back and the two on-screen return buttons use the same path.
+// Browser Back and the on-screen return buttons use the same path.
 // Restore the history entry until the PC acknowledges, so a failed return is retryable.
 window.onpopstate=ev=>{
   if(!ev.state?.page&&panel){
@@ -94,11 +94,11 @@ function can(cmd) {
   if(!state.live||!state.controls||blocked||!state.focus||!finite(state.pos))return false;
   if(['tabLeft','tabRight','extra','options'].includes(cmd)&&!state.menuControls)return false;
   if(cmd==='open')return state.phone===false;
-  if(['answer','accept','decline'].includes(cmd))return true;
+  if(cmd==='answer')return state.call==null||state.call==='ringing';
+  if(['accept','decline'].includes(cmd))return true;
   return state.phone===true;
 }
-// The PC can report phone visibility but not the active app or selection.
-// Only one step is in flight. Commands stop on focus loss or a missing acknowledgement.
+// The first ten profiles seed the manual layout. New tiles are never assumed unlocked.
 const profiles={
   chat:['WhatUp','chat'],
   phone:['Contacts','phoneIcon'],
@@ -110,13 +110,17 @@ const profiles={
   weather:['Weather','weatherIcon'],
   waink:['WAiNK','reminderIcon'],
   settings:['Settings','gameGear'],
+  ryde:['RydeMe','rideIcon'],
+  buck:['BuckMe','moneyIcon'],
+  scooter:['Scooter Bros','scooterIcon'],
+  estate:['Vice City Real Estate','estateIcon'],
   other:['App','display']
 };
 const reminderPanel={type:'reminders',name:'Reminders'};
 const defaults=()=>Object.keys(profiles).slice(0,10).map(type=>({type,name:profiles[type][0]}));
 let slots=defaults(),remember=false,cursor=0,route=null,panel=null;
 let gridAt=0,nextInput=0,unknown=false,matching=false,returning=null;
-let panelAt=0,seenApp=false;
+let panelAt=0,seenApp=false,backUnconfirmed=false;
 const gridKey='vp-grid-021';
 try{
   // Preserve custom order and edits. The old profile IDs followed the artwork.
@@ -136,17 +140,74 @@ try{
   }
   remember=localStorage.getItem('vp-remember')==='1';
 }catch{}
+// Keep live edits separate so connecting to a different host cannot alter the manual layout.
+const liveStore='vp-tiles-v1';
+let manual=slots,keys=null,labels={},liveFocus=false;
+try{
+  $('syncGrid').checked=localStorage.getItem('vp-sync')!=='0';
+  const saved=JSON.parse(localStorage.getItem(liveStore));
+  if(saved&&typeof saved==='object'&&!Array.isArray(saved))labels=saved;
+}catch{}
+function liveMode(){return !!(state.gridAvailable||keys)&&$('syncGrid').checked}
+function storeLayout(){
+  try{
+    if(keys){
+      keys.forEach((key,i)=>labels[key]={...slots[i]});
+      localStorage.setItem(liveStore,JSON.stringify(labels));
+    }else{
+      manual=slots;localStorage.setItem(gridKey,JSON.stringify(slots));
+    }
+  }catch{}
+}
+function detachGrid(){
+  liveFocus=false;
+  if(!keys)return;
+  keys=null;slots=manual;cursor=0;unknown=!!state.phone;matching=false;
+  paintIcons();editLayout();
+}
+function syncSelection(){
+  const d=state,t=d.tiles;
+  liveFocus=false;
+  if(!$('syncGrid').checked||!d.live){detachGrid();return}
+  if(d.phone!==true||d.grid!==true||!Array.isArray(t)||!t.length||t.length>16||
+     !t.every(k=>typeof k==='string'&&/^[0-9a-f]{16}$/.test(k))||new Set(t).size!==t.length||
+     !Number.isInteger(d.selected)||d.selected<0||d.selected>=t.length)return;
+  if(!keys||keys.join()!==t.join()){
+    const first=!Object.keys(labels).length;
+    keys=t.slice();
+    slots=keys.map((k,i)=>{
+      const s=labels[k]??(first?manual[i]:null);
+      return s&&Object.hasOwn(profiles,s.type)&&typeof s.name==='string'&&s.name.length<=24
+        ?{type:s.type,name:s.name}:{type:'other',name:'App '+(i+1)};
+    });
+    storeLayout();paintIcons();editLayout();
+    if(route&&route.goal!==null){
+      if((route.key&&route.key!==keys[route.goal])||slots[route.goal]?.type!==route.target.type||
+          slots[route.goal]?.name!==route.target.name)stopLaunch('App list changed. Tap the app again.');
+      else route.key=keys[route.goal];
+    }
+  }
+  liveFocus=true;cursor=d.selected;unknown=false;matching=false;
+}
+$('syncGrid').onchange=()=>{
+  try{localStorage.setItem('vp-sync',$('syncGrid').checked?'1':'0')}catch{}
+  syncSelection();update();
+};
 $('remember').checked=remember;
 $('remember').onchange=()=>{
   remember=$('remember').checked;
   try{localStorage.setItem('vp-remember',remember?'1':'0')}catch{}
 };
 function saveSlots(){
-  try{localStorage.setItem(gridKey,JSON.stringify(slots))}catch{}
-  cursor=0;unknown=!!state.phone;matching=false;panel=null;paintIcons();editLayout();paintSelection();
+  storeLayout();
+  if(!keys){cursor=0;unknown=!!state.phone}
+  matching=false;panel=null;paintIcons();editLayout();paintSelection();
 }
 function editLayout(){
   const root=$('editSlots');root.replaceChildren();
+  root.classList.toggle('live',!!keys);
+  $('addApp').parentElement.hidden=!!keys;
+  text('layoutHelp',keys?'The game supplies positions. Check the names and choose the right controls once for each icon.':'Match the order on your PC. Choose the controls for each position.');
   slots.forEach((s,i)=>{
     const row=document.createElement('div'),select=document.createElement('select'),name=document.createElement('input');
     const label='Position '+(i+1);
@@ -154,7 +215,8 @@ function editLayout(){
     for(const [k,v] of Object.entries(profiles))select.add(new Option(v[0],k));
     select.value=s.type;select.onchange=()=>{s.type=select.value;s.name=profiles[s.type][0];saveSlots()};
     name.type='text';name.maxLength=24;name.value=s.name;name.setAttribute('aria-label',label+' name');
-    name.onchange=()=>{s.name=name.value.trim()||profiles[s.type][0];name.value=s.name;paintIcons();paintSelection();try{localStorage.setItem(gridKey,JSON.stringify(slots))}catch{}};
+    name.onchange=()=>{s.name=name.value.trim()||profiles[s.type][0];name.value=s.name;paintIcons();paintSelection();storeLayout()};
+    if(keys){row.append(String(i+1),select,name);root.append(row);return}
     function tool(text,label,disabled,f){
       const b=document.createElement('button');b.textContent=text;b.setAttribute('aria-label',label);b.disabled=disabled;
       b.onclick=()=>{f();saveSlots()};return b;
@@ -192,15 +254,17 @@ function paintSelection(){
   if(!slots[cursor])cursor=0;
   const open=state.phone===true;
   [...$('apps').children].forEach((el,i)=>{
-    el.classList.toggle('picked',cursor===i&&!unknown&&!matching);
+    el.classList.toggle('picked',cursor===i&&!unknown&&!matching&&(!liveMode()||liveFocus));
     el.classList.toggle('goal',route?.goal===i);
+    el.classList.toggle('unread',liveFocus&&!!(state.unreadTiles&(1<<i)));
+    el.disabled=liveFocus&&Number.isInteger(state.enabledTiles)&&!(state.enabledTiles&(1<<i));
   });
   const title=matching?'Match the white ring':unknown?'Check selection':slots[cursor].name;
-  text('appName',route?'Opening '+route.target.name+'…':title);
+  text('appName',route?'Opening '+route.target.name+'…':liveMode()&&!liveFocus?(open?'Waiting for app grid':'Apps'):title);
   text('syncHint',matching?'Tap the icon highlighted on your PC':unknown?'Match the PC before opening an app':open?'Different icon on PC?':'');
   text('match',matching?'Cancel':'Match PC');
   $('match').setAttribute('aria-pressed',String(matching));
-  $('matching').hidden=!open||!!route;
+  $('matching').hidden=!open||!!route||liveMode();
   $('match').disabled=request!=null;
   $('shortcutCancel').hidden=!route;$('openPhone').hidden=!!route;
   $('openPhone').disabled=matching||!can(open?'select':'open');
@@ -212,7 +276,7 @@ function paintSelection(){
 }
 function stopLaunch(reason){
   if(!route)return;
-  if(route.started&&state.phone!==false)unknown=true;
+  if(route.started&&state.phone!==false&&!liveFocus)unknown=true;
   route=null;paintSelection();
   if(reason)toast(reason,2200);
 }
@@ -224,13 +288,14 @@ function launch(i){
   if(state.phone==null||!can(state.phone?'select':'open')){
     toast(!state.live?'Waiting for game':blocked||!state.controls?'Controls unavailable':!state.focus?'Focus the game on your PC':'Phone status unavailable');return;
   }
-  if(i!==null&&unknown){
+  if(i!==null&&unknown&&!liveMode()){
     if(state.phone){matching=true;paintSelection()}
     else {manualInput('open');toast('Match the highlighted icon when the phone opens.')}
     return;
   }
   const now=performance.now();
-  route={goal:i,target:i===null?reminderPanel:slots[i],begin:now,opened:state.phone,opening:false,started:false};
+  route={goal:i,target:i===null?reminderPanel:slots[i],begin:now,opened:state.phone,opening:false,started:false,
+         live:liveMode(),key:keys?.[i]};
   paintSelection();advance();
 }
 function nextMove(here,goal){
@@ -243,7 +308,7 @@ function nextMove(here,goal){
 function advance(){
   if(!route)return;
   const now=performance.now();
-  if(!can('accept')||state.phone==null||document.hidden||page!=='home'||now-route.begin>10000){
+  if(!can('accept')||state.call==='ringing'||state.phone==null||document.hidden||page!=='home'||now-route.begin>10000){
     stopLaunch('Shortcut stopped. Check the game.');return;
   }
   if(route.opened&&!state.phone){stopLaunch('Phone closed');return}
@@ -259,20 +324,36 @@ function advance(){
   // Wait once after bringing up the handset. The HUD is visible during the animation.
   if(now<gridAt)return;
   if(route.goal===null){command('reminders');return}
+  // An input acknowledgment alone doesn't prove the game moved its highlight.
+  if(liveMode())route.live=true;
+  if(route.live){
+    if(!liveFocus||(route.expected!=null&&route.expected!==cursor)){
+      route.waitSince??=now;
+      if(now-route.waitSince>1400)stopLaunch('Selection not confirmed. Check the game.');
+      return;
+    }
+    route.waitSince=null;
+    if(Number.isInteger(state.enabledTiles)&&!(state.enabledTiles&(1<<route.goal))){
+      stopLaunch('This app is disabled in the game.');return;
+    }
+  }
   const [cmd,step]=nextMove(cursor,route.goal);
-  route.step=step;route.started=true;command(cmd==='select'&&state.screenFeedback?'gridSelect':cmd);
+  if(route.live)route.expected=cursor+step;
+  const checkGrid=route.live||(!state.gridAvailable&&state.screenFeedback);
+  route.step=step;route.started=true;command(cmd==='select'&&checkGrid?'gridSelect':cmd);
 }
 function stepDone(cmd){
   if(!route||cmd==='open')return;
   if(cmd==='select'||cmd==='gridSelect'||cmd==='reminders'){
-    panel=route.target;panelAt=performance.now();seenApp=false;
+    panel=route.target;panelAt=performance.now();seenApp=false;backUnconfirmed=false;
     route=null;paintSelection();buildPanel();navigate('remote');return;
   }
-  cursor+=route.step;paintSelection();
+  if(!route.live&&!liveMode())cursor+=route.step;
+  paintSelection();
 }
 function finishReturn(match=false){
-  returning=null;panel=null;seenApp=false;
-  matching=match&&state.phone===true;
+  returning=null;panel=null;seenApp=false;backUnconfirmed=false;
+  matching=match&&state.phone===true&&!liveMode();
   navigate('home');
 }
 function returnApps(){
@@ -285,19 +366,20 @@ function returnApps(){
 }
 // A sample belonging to the launch animation may still show the old grid.
 function onGrid(){
-  return state.phone===true&&state.grid===true&&(seenApp||performance.now()-panelAt>=900);
+  return state.phone===true&&(liveMode()?liveFocus:state.grid===true)&&(seenApp||performance.now()-panelAt>=900);
 }
 function checkReturn(){
   if(!panel)return;
-  if(state.grid===false)seenApp=true;
+  if(state.grid===false){seenApp=true;backUnconfirmed=false}
   if(state.phone===false||onGrid()){finishReturn();return}
   if(!returning)return;
   if(returning.acked){
-    // Let the game settle. If this build has no screen feedback, mirror
-    // a single Back without requiring more taps for earlier OK / Y / R.
-    const elapsed=performance.now()-returning.acked;
-    if(state.grid===false&&elapsed>=480){returning=null;update()}
-    else if(state.grid==null&&elapsed>=650)finishReturn();
+    // An input receipt cannot tell a submenu from the app grid. A timeout
+    // only unlocks the controls. Keep the panel until the PC confirms home.
+    if(performance.now()-returning.acked >= (state.grid===false?480:750)){
+      returning=null;
+      backUnconfirmed=state.grid==null&&!liveMode();
+    }
     return;
   }
   if(!can('back')||document.hidden||performance.now()-returning.begin>2300){
@@ -307,12 +389,13 @@ function checkReturn(){
   returning.sent=true;command('back');
 }
 $('alreadyHome').onclick=()=>{
-  if(request==null&&!returning)finishReturn(true);
+  if(request==null&&!returning)finishReturn(!backUnconfirmed);
 };
 function manualInput(cmd){
   if(route){stopLaunch('Shortcut cancelled');if(cmd!=='answer')return}
   if(request!=null||returning)return;
   if(panel&&cmd==='back'){returnApps();return}
+  if(panel)backUnconfirmed=false;
   if(page==='home'&&cmd==='select'&&!unknown){launch(cursor);return}
   if(page==='remote'&&!panel&&['left','right','up','down','select'].includes(cmd))unknown=true;
   if(cmd==='back')matching=false;
@@ -336,6 +419,13 @@ function update(){
   const dir=wp?angle(Math.atan2(wp[0]-pos[0],wp[1]-pos[1])*180/Math.PI):hdg;
   const label=wp?distance(range)+' · '+direction(dir):'No waypoint';
   const hud=!s.live||s.phone==null?'Unknown':s.phone?'Open':'Closed';
+  $('callBanner').hidden=!s.live||!['ringing','connected'].includes(s.call);
+  text('callText',s.call==='connected'?'Call in progress':'In-game call');
+  $('answerCall').hidden=s.call!=='ringing';
+  $('syncSetting').hidden=!s.gridAvailable&&!keys;
+  $('remember').parentElement.hidden=$('manualHelp').hidden=liveMode();
+  text('feedback',!s.live?'—':liveFocus?'Live selection':liveMode()?'Waiting for grid':
+    s.call!=null?'VISE calls':s.viseHome!=null?'VISE home':'Manual selection');
   const hour=Number(s.time?.slice(0,2));
   text('clock',s.time?(hour%12||12)+s.time.slice(2)+(hour>=12?' pm':' am'):'--:--');text('context',s.live?moving:'Waiting for game');
   text('target',wp?'Waypoint':'Navigate');text('distance',label);
@@ -358,13 +448,17 @@ function update(){
     s.phone===false?'Open the phone to enable the controls.':'Phone visibility is unavailable. Menu actions are locked.');
   if(s.phone&&can('back')){
     if(returning)text('help','Going back…');
+    else if(panel&&backUnconfirmed)text('help','Use Show apps here only if the PC shows its app icons.');
     else if(!menus)text('help','Update Vice Phone on the PC and restart the game for tabs and options.');
     else if(panel)text('help',panel.type==='snapmatic'?'Tap OK to view the selected video or post.':'');
     else text('help','Swipe the pad to move. Tap OK to select.');
   }
   $('help').hidden=!$('help').textContent;
+  document.querySelector('footer').hidden=page==='home'||(!!panel&&backUnconfirmed);
   document.querySelector('footer button').disabled=!!returning;
   $('alreadyHome').disabled=!!returning||request!=null;
+  $('alreadyHome').hidden=!panel||liveMode();
+  text('alreadyHome',backUnconfirmed?'Show apps here':'Match PC grid');
   text('focus',!s.live?'—':s.focus?'Focused':'Background');text('hud',hud);
   $('lock').disabled=!s.controls;$('lock').checked=!!s.controls&&!blocked;
   text('permission',s.controls?'Allow taps on this device to send in-game phone actions.':'Controls are unavailable in this session.');
@@ -401,7 +495,8 @@ pad.onpointerup=e=>{
 function message(title,explanation,canRetry=false){
   $('message').hidden=false;document.body.classList.add('lost');
   text('reason',title);text('detail',explanation);$('retry').hidden=!canRetry;
-  state={};stopLaunch();returning=null;matching=false;request=null;requestedAction=null;
+  state={};stopLaunch();returning=null;matching=false;request=null;requestedAction=null;backUnconfirmed=false;
+  $('callBanner').hidden=true;detachGrid();
   $('status').classList.remove('live');text('status','Offline');
 }
 function forget(){
@@ -431,6 +526,7 @@ function receive(payload){
       return;
     }
     const previous=state;state=d;
+    syncSelection();
     if(d.phone===false){
       matching=false;
       if(!remember){cursor=0;unknown=false}
@@ -439,7 +535,7 @@ function receive(payload){
     if(previous.phone===false&&d.phone===true){
       gridAt=performance.now()+3000;
     }
-    // A fresh Enter + R hint pair is stronger evidence than the animation timer.
+    // A confirmed VISE grid or fresh Enter + R hints beat the animation timer.
     if(d.phone&&d.gridReady&&!previous.gridReady){
       gridAt=Math.min(gridAt,performance.now()+280);
     }
@@ -490,6 +586,11 @@ document.addEventListener('visibilitychange',()=>{
 show(history.state?.page||'home');
 if(window.ViceAndroid){
   window.vpUpdate=receive;
+  window.vpBack=()=>{
+    if(panel){returnApps();return true}
+    if(page==='home')return false;
+    navigate('home');return true;
+  };
   ViceAndroid.lock(blocked);
   text('disconnect','Disconnect');
   $('disconnect').onclick=$('retry').onclick=()=>ViceAndroid.stop();

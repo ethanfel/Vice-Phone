@@ -64,7 +64,7 @@ Keep the game focused. Open shortcuts from a closed phone or the in-game app gri
 | Answer | Use while a call is ringing. This may open the phone at other times. |
 | Accept alert / Decline | Respond to an in-game notification. |
 
-**Menu sync** is experimental. Only a specific TrueKeys build supports the menu check. When the game reports its grid, Android returns to the icons. When feedback is unavailable, Android returns to the icons after one acknowledged Back. If the PC stayed in a submenu, tap **Controls**. If the PC is already on the grid, tap **Match PC grid** to return without sending another Back.
+**Menu sync** is experimental. Back goes one level at a time in every app. Android keeps the current controls until the game confirms the grid or closes the phone. Compatible TrueKeys builds and the optional [VISE grid preview](vise.md) can provide automatic feedback. You can play without either one. If the game shows its app icons and Android still shows controls, tap **Show apps here** to return without sending another Back. **Match PC grid** also lets you align the selection.
 
 The app estimates the selection. It cannot read the selected icon, app list, unlocks or messages. Change the names, order and control profiles in **Options → Game app layout**. Enable **Keep selection after closing** if the game reopens at your last app. Otherwise shortcuts start from WhatUp.
 
@@ -76,6 +76,6 @@ The app estimates the selection. It cannot read the selected icon, app list, unl
 
 ## Data and diagnostics
 
-The game shares time, position, waypoint, speed, heading, phone visibility, optional grid state, focus and input receipts over your local network. The Android scanner processes frames locally. No game video or audio is streamed. Set `Controls=0` in the PC configuration for a read-only dashboard. The switch under Android Options affects that device only.
+The game shares time, position, waypoint, speed, heading, phone visibility, optional call status, grid IDs, label hashes, selection, enabled flags, unread dots, focus and input receipts over your local network. The Android scanner processes frames locally. No game video or audio is streamed. Set `Controls=0` in the PC configuration for a read-only dashboard. The switch under Android Options affects that device only.
 
 `ViceHook.log` records phone visibility and control results. A sent input means the game received a command. It may have ignored the action. If TrueKeys is present, the bridge briefly checks new prompt lines after an Open command. Log text stays on the PC. **Alt + End** while paired logs changes in HUD identifiers for 45 seconds. Never share your pairing page or key when reporting bugs.
