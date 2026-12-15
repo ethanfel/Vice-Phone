@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+import subprocess, json, pathlib
+meta=json.loads(subprocess.check_output(['cargo','metadata','--locked','--offline','--format-version','1','--filter-platform','x86_64-pc-windows-msvc']))
+with open('LICENSES/Rust.txt','w') as stream:
+    for package in meta['packages']:
+        if not package['source']:continue
+        folder=pathlib.Path(package['manifest_path']).parent
+        print(package['name'],package['version'],package['license'],file=stream)
+        files=sorted(p for p in folder.iterdir() if p.name.lower().startswith(('license','licence','copyright','notice')) and p.is_file())
+        if not files:raise RuntimeError('No license found for '+package['name'])
+        for path in files:
+            print(path.read_text(errors='replace'),file=stream)

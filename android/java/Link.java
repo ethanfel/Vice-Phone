@@ -1,0 +1,266 @@
+package local.vicephone.companion;
+
+import android.app.*;
+import android.content.*;
+import android.os.*;
+import java.util.regex.*;
+import java.util.concurrent.TimeUnit;
+import java.net.Proxy;
+import okhttp3.*;
+import org.json.*;
+
+public final class Link extends Service {
+    static final String STOP="end", CHANNEL="connection";
+    static volatile Link active;
+    static String lastError="";
+    static final Pattern URL=Pattern.compile("http://((?:[0-9]{1,3}\\.){3}[0-9]{1,3}):([0-9]{4,5})/#([0-9a-f]{32})");
+    static String validate(String raw) {
+        if(raw==null)return null;
+        Matcher m=URL.matcher(raw.trim());
+        if (!m.matches())return null;
+        String[] parts=m.group(1).split("\\.");
+        int a=Integer.parseInt(parts[0]),b=Integer.parseInt(parts[1]),port=Integer.parseInt(m.group(2));
+        if(port<1024||port>65535||!(a==10||a==192&&b==168||a==172&&b>=16&&b<=31))return null;
+        for(String p:parts)if(Integer.parseInt(p)>255||(p.startsWith("0")&&p.length()>1))return null;
+        return m.group();
+    }
+    static boolean validAddress(String value){
+        return value!=null&&validate("http://"+value+"/#00000000000000000000000000000000")!=null;
+    }
+    final Handler handler=new Handler(Looper.getMainLooper());
+    final OkHttpClient client=new OkHttpClient.Builder().proxy(Proxy.NO_PROXY).followRedirects(false)
+        .followSslRedirects(false).connectTimeout(4,TimeUnit.SECONDS).pingInterval(5,TimeUnit.SECONDS).build();
+    private WebSocket socket;
+    private String address,token;
+    private Trust trust;
+    private Discovery discovery;
+    private boolean authenticated;
+    private long started;
+    private int retry=1;
+    private NotificationManager manager;
+    private boolean baseline=false,arrived=false;
+    private String waypoint="";
+    private Boolean phone;
+    private long lostAt=0, lastAlert=0;
+    volatile String snapshot,reply;
+    private boolean connected=false, canAct=false, locked=true;
+    private long generation;
+    private void resetPrompt(){
+        canAct=false;
+        generation++;
+    }
+    void lock(boolean value){
+        handler.post(()->{
+            locked=value;
+            if(locked){resetPrompt();if(connected)manager.notify(1,connection("Connected to your gaming PC"));}
+        });
+    }
+    @Override public IBinder onBind(Intent i){return null;}
+    @Override public void onCreate(){
+        super.onCreate();
+        manager=getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel(CHANNEL,"PC connection",NotificationManager.IMPORTANCE_LOW));
+        manager.createNotificationChannel(new NotificationChannel("phone","In-game phone activity",NotificationManager.IMPORTANCE_DEFAULT));
+        manager.createNotificationChannel(new NotificationChannel("route","Waypoints",NotificationManager.IMPORTANCE_DEFAULT));
+        manager.createNotificationChannel(new NotificationChannel("test","Test notification",NotificationManager.IMPORTANCE_DEFAULT));
+    }
+    private Notification.Builder note(String group,String title,String body){
+        PendingIntent tap=PendingIntent.getActivity(this,0,new Intent(this,Home.class),PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(this,group).setSmallIcon(R.drawable.status).setContentTitle(title)
+            .setContentText(body).setContentIntent(tap).setVisibility(Notification.VISIBILITY_PRIVATE);
+    }
+    private Notification.Action button(int code,String op,String title){
+        Intent i=new Intent(this,Link.class).setAction(op).putExtra("generation",generation);
+        PendingIntent p=PendingIntent.getService(this,code,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Action.Builder action=new Notification.Action.Builder(null,title,p);
+        if(Build.VERSION.SDK_INT>=31)action.setAuthenticationRequired(true);
+        return action.build();
+    }
+    private Notification connection(String text){
+        Notification.Builder n=note(CHANNEL,"Vice Phone",text).setOngoing(true).setOnlyAlertOnce(true);
+        if(canAct&&!locked){
+            n.addAction(button(21,"manual","Answer call"));
+            n.addAction(button(22,"acceptAlert","Accept alert"));
+        }
+        return n.addAction(button(1,STOP,"Disconnect")).build();
+    }
+    private void prompt(boolean allowed){
+        boolean changed=canAct!=allowed;
+        canAct=allowed;
+        if(changed)manager.notify(1,connection("Connected to your gaming PC"));
+    }
+    @Override public int onStartCommand(Intent intent,int flags,int id){
+        if(intent==null||STOP.equals(intent.getAction())){finish("Disconnected");return START_NOT_STICKY;}
+        String op=intent.getAction();
+        if("manual".equals(op)||"acceptAlert".equals(op)){
+            if(active!=this){stopSelf();return START_NOT_STICKY;}
+            if(intent.getLongExtra("generation",-1)==generation&&connected&&canAct&&!locked&&
+                SystemClock.elapsedRealtime()-received<1100&&
+                !getSystemService(KeyguardManager.class).isDeviceLocked()){
+                transmit("manual".equals(op)?"answer":"accept");
+            }
+            return START_NOT_STICKY;
+        }
+        String next=validate(intent.getStringExtra("url"));
+        if(active==this)return START_NOT_STICKY;
+        if(next!=null){
+            address=android.net.Uri.parse(next).getAuthority();
+            token=next.substring(next.indexOf('#')+1);
+        }else if(intent.getBooleanExtra("resume",false)){
+            address=Trust.saved(this);token=null;
+        }
+        if(!validAddress(address)){finish("Check your pairing link.");return START_NOT_STICKY;}
+        startForeground(1,connection(token==null?"Looking for your PC":"Pairing with your PC"));
+        resetPrompt();active=this;lastError="";baseline=false;phone=null;connected=false;snapshot=null;
+        lostAt=SystemClock.elapsedRealtime();connect();handler.postDelayed(heartbeat,3000);
+        return START_NOT_STICKY;
+    }
+    private final Runnable reconnect=this::connect;
+    private void connect(){
+        if(active!=this||socket!=null)return;
+        handler.removeCallbacks(reconnect);
+        started=SystemClock.elapsedRealtime();
+        authenticated=false;
+        try{trust=new Trust(token);}catch(Exception e){finish("Pair again to replace the saved key.");return;}
+        Request req=new Request.Builder().url("ws://"+address+"/link").header("Origin","http://"+address).build();
+        final String hello=trust.hello();
+        socket=client.newWebSocket(req,new WebSocketListener(){
+            @Override public void onOpen(WebSocket ws,Response r){ws.send(hello);}
+            @Override public void onMessage(WebSocket ws,String data){
+                handler.post(()->{
+                    if(ws!=socket||active!=Link.this)return;
+                    if(authenticated||data.length()>512){ws.cancel();return;}
+                    try{
+                        JSONObject d=new JSONObject(data);
+                        if(d.has("busy")){lost(ws);return;}
+                        if(d.has("pair")){
+                            if(token!=null)finish("Pairing expired. Press Alt + Home for a new code.");
+                            else lost(ws);
+                            return;
+                        }
+                        ws.send(trust.challenge(d));
+                    }catch(Exception e){
+                        if(token==null)lost(ws);else finish("Could not verify this PC. Scan the current code.");
+                    }
+                });
+            }
+            @Override public void onMessage(WebSocket ws,okio.ByteString data){
+                handler.post(()->{
+                    if(ws!=socket||active!=Link.this)return;
+                    if(data.size()>4096){lost(ws);return;}
+                    try{
+                        String clear=trust.decrypt(data);
+                        if(!authenticated){
+                            if(!new JSONObject(clear).optBoolean("saved")){
+                                finish("PC could not save the pairing. Check the VicePhone folder.");return;
+                            }
+                            trust.save(Link.this,address);
+                            token=null;authenticated=true;retry=1;
+                            stopDiscovery();
+                        }else receive(clear);
+                    }catch(Exception e){
+                        if(token!=null)finish("Could not save this pairing. Scan a new code.");else lost(ws);
+                    }
+                });
+            }
+            @Override public void onClosing(WebSocket ws,int c,String why){ws.close(1000,null);lost(ws);}
+            @Override public void onClosed(WebSocket ws,int c,String why){lost(ws);}
+            @Override public void onFailure(WebSocket ws,Throwable e,Response r){lost(ws);}
+        });
+    }
+    private void stopDiscovery(){
+        if(discovery!=null){discovery.close();discovery=null;}
+    }
+    private void discover(){
+        if(discovery!=null||token!=null)return;
+        discovery=new Discovery(getApplicationContext(),addr->handler.post(()->{
+            if(active!=this||connected||authenticated||discovery==null||token!=null)return;
+            if(addr.equals(address)&&socket!=null)return;
+            if(socket!=null){socket.cancel();socket=null;}
+            address=addr;connect();
+        }));
+    }
+    private void transmit(String data){
+        if(!authenticated||socket==null)return;
+        try{if(!socket.send(trust.encrypt(data)))lost(socket);}
+        catch(Exception e){lost(socket);}
+    }
+    private long received;
+    private final Runnable heartbeat=new Runnable(){
+        public void run(){
+            if(active!=Link.this)return;
+            long now=SystemClock.elapsedRealtime();
+            if(socket!=null){
+                if(now-(connected?received:started)>10000)lost(socket);
+                else if(authenticated)transmit("ping");
+            }
+            if(!connected&&token!=null&&now-lostAt>30000){finish("Could not reach the PC. Check Wi-Fi and scan again.");return;}
+            if(!connected&&now-lostAt>1800)discover();
+            handler.postDelayed(this,3000);
+        }
+    };
+    void lost(WebSocket ws){
+        handler.post(()->{
+            if(ws!=socket||active!=this)return;
+            resetPrompt();
+            if(connected){lostAt=SystemClock.elapsedRealtime();manager.notify(1,connection("Waiting for your game"));}
+            connected=false;authenticated=false;snapshot=null;reply=null;baseline=false;phone=null;socket=null;
+            ws.cancel();discover();
+            handler.postDelayed(reconnect,retry*1000L);
+            retry=Math.min(10,retry*2);
+        });
+    }
+    void send(String action){
+        handler.post(()->{
+            if(!locked&&connected&&action.matches("open|up|down|left|right|back|select|accept|decline|respond|photo|reminders|answer|tabLeft|tabRight|extra|options|gridSelect"))transmit(action);
+        });
+    }
+    void alert(String group,int id,String body){
+        if(!manager.areNotificationsEnabled())return;
+        manager.notify(id,note(group,"Vice Phone",body).setAutoCancel(true).setTimeoutAfter(90000).build());
+    }
+    void testAlert(){handler.post(()->alert("test",8,"Test notification from Vice Phone"));}
+    void receive(String data){
+        try {
+            JSONObject d=new JSONObject(data);
+            if(d.has("pair")){finish("Pairing expired. Scan a new code.");return;}
+            if(d.has("busy")){socket.cancel();lost(socket);return;}
+            if(d.has("request")){reply=data;return;}
+            if(!d.has("live"))return;
+            received=SystemClock.elapsedRealtime();
+            if(!connected){manager.notify(1,connection("Connected to your gaming PC"));connected=true;}
+            snapshot=data;
+            if(!d.getBoolean("live")){prompt(false);baseline=false;phone=null;return;}
+            prompt(!locked&&d.optBoolean("controls")&&d.optBoolean("focus")&&d.optJSONArray("pos")!=null);
+            if(!d.isNull("phone")){
+                boolean shown=d.getBoolean("phone");
+                if(Boolean.FALSE.equals(phone)&&shown&&received-lastAlert>5000){
+                    lastAlert=received;alert("phone",2,"In-game phone opened");
+                }
+                phone=shown;
+            }else phone=null;
+            JSONArray wp=d.optJSONArray("waypoint"),pos=d.optJSONArray("pos");
+            String next=wp==null?"":Math.round(wp.getDouble(0))+","+Math.round(wp.getDouble(1));
+            if(!next.equals(waypoint)){
+                if(baseline&&!next.isEmpty())alert("route",3,"New waypoint set in game");
+                waypoint=next;arrived=false;
+            }
+            if(pos!=null&&wp!=null){
+                double remaining=Math.hypot(wp.getDouble(0)-pos.getDouble(0),wp.getDouble(1)-pos.getDouble(1));
+                if(remaining<35&&!arrived){
+                    if(baseline)alert("route",4,"Within 35 m of your waypoint");
+                    arrived=true;
+                }
+            }
+            baseline=true;
+        } catch(JSONException e){finish("Invalid game data");}
+    }
+    void finish(String reason){lastError=reason;stopSelf();}
+    @Override public void onDestroy(){
+        active=null;handler.removeCallbacksAndMessages(null);
+        if(socket!=null)socket.close(1000,null);
+        stopDiscovery();socket=null;snapshot=null;reply=null;address=null;token=null;trust=null;
+        client.dispatcher().cancelAll();client.connectionPool().evictAll();
+        stopForeground(STOP_FOREGROUND_REMOVE);manager.cancelAll();super.onDestroy();
+    }
+}

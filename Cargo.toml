@@ -1,0 +1,26 @@
+[package]
+name = "vice-phone"
+version = "0.3.3"
+edition = "2024"
+license = "GPL-3.0-only"
+repository = "https://github.com/ethanfel/Vice-Phone"
+description = "Use an Android phone or browser to control the in-game phone in GTA VI on Vodka."
+publish = false
+
+[dependencies]
+hmac = "0.12.1"
+sha2 = "0.10.9"
+hex = "0.4.3"
+aes-gcm = "0.10.3"
+axum = { version = "0.8", features = ["ws","http1"], default-features = false }
+tokio = { version = "1", features = ["macros","time","net","rt","sync","io-util"] }
+qrcode = { version = "0.14", default-features = false }
+getrandom = "0.3"
+serde_json = "1"
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation","Win32_System_Memory","Win32_System_Threading","Win32_System_SystemInformation","Win32_Security"] }
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"

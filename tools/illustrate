@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Render the real UI with synthetic data. No running game or phone needed."""
+import json
+import shutil
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+root = Path(__file__).resolve().parents[1]
+def local(route):
+    name = route.request.url.split('/')[-1]
+    if name not in {'index.html','phone.css','phone.js','dusk.svg','cover.html'}:
+        return route.abort()
+    route.fulfill(path=root/('docs' if name == 'cover.html' else 'web')/name)
+with sync_playwright() as pw:
+    chrome=shutil.which('google-chrome-stable') or shutil.which('chromium')
+    browser=pw.chromium.launch(executable_path=chrome)
+    page=browser.new_page(viewport={'width':1440,'height':690})
+    page.route('**/*',local)
+    page.add_init_script('window.ViceAndroid={lock:()=>{},send:()=>{},test:()=>{},stop:()=>{}}')
+    page.goto('https://vicephone.invalid/cover.html')
+    data=dict(time='18:42',live=True,focus=True,phone=False,pos=[0,0],heading=40,
+              waypoint=[550,1320],speed=18.6,vehicle=True,controls=True,menuControls=True)
+    for i,frame in enumerate(page.frames[1:]):
+        frame.wait_for_function('()=>typeof window.vpUpdate==="function"')
+        frame.evaluate('(d)=>vpUpdate(d)',json.dumps(dict(data,phone=bool(i))))
+        if i:
+            frame.evaluate("panel=slots[5];buildPanel();navigate('remote')")
+    assert len(page.frames)==3
+    page.wait_for_timeout(350)
+    page.screenshot(path=root/'docs/cover.png')
+    browser.close()

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Build the two PC components with MinGW-w64 and Rust/cargo-xwin.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+sdk=${VICEHOOK_SDK:-../vicehook-0.9.0/template/SDK}
+out=target/package/mods
+mkdir -p "$out/VicePhone"
+x86_64-w64-mingw32-g++ -std=c++20 -Wall -Wextra -Werror -Wno-class-memaccess -Os -shared -static -s \
+    -I"$sdk/inc" src/plugin.cpp "$sdk/lib/ViceHook.lib" -o "$out/VicePhone.asi"
+export CARGO_ENCODED_RUSTFLAGS
+CARGO_ENCODED_RUSTFLAGS=$(printf '%s\037%s\037%s\037%s' '-Ctarget-feature=+crt-static' '-Clink-arg=/ignore:4099' "--remap-path-prefix=$HOME=/builder" "--remap-path-prefix=$PWD=/source")
+cargo xwin build --release --locked --target x86_64-pc-windows-msvc
+install -m 755 target/x86_64-pc-windows-msvc/release/vice-phone.exe "$out/VicePhone/Bridge.exe"
+install -m 644 VicePhone.ini "$out/VicePhone/"

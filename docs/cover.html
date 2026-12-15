@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Vice Phone</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;width:1440px;height:690px;overflow:hidden;color:#fff;font-family:"Adwaita Sans",Arial,sans-serif;background:linear-gradient(112deg,#170f36 0%,#393064 48%,#212e59 100%)}
+.art{position:absolute;inset:0}
+.title{position:absolute;left:77px;top:97px}
+.word{font:italic 950 127px/.89 "Adwaita Sans",sans-serif;letter-spacing:-7.9px;transform:skewX(-6deg);text-shadow:0 6px 0 #571f5a66}
+.word em{font-weight:inherit;display:block;color:#ffb699;background:linear-gradient(170deg,#ffdab0,#ff839e 67%,#ff7ac4);background-clip:text;-webkit-text-fill-color:transparent;text-shadow:none;filter:drop-shadow(0 5px #4e164c66)}
+.mark{display:flex;align-items:center;font-size:23px;font-weight:780;letter-spacing:4.7px;color:#ffe1ce;gap:14px;margin:0 0 32px 7px}
+.mark i{width:7px;height:7px;border-radius:20px;background:#ff9589}
+.device{width:318px;height:626px;position:absolute;top:32px;left:653px;background:#192033;border:2px solid #e1ccde;box-shadow:inset 0 0 0 3px #59607b, inset 0 0 0 7px #0e0e1e, 8px 20px 35px #0d0b264d;border-radius:44px;padding:9px}
+.device:last-of-type{left:1020px;border-color:#94cde1}
+.glass{width:296px;height:604px;overflow:hidden;border-radius:34px;background:#1a3352}
+iframe{width:370px;height:755px;transform:scale(.8);transform-origin:top left;border:0;pointer-events:none}
+</style>
+<svg class="art" width="1440" height="690" viewBox="0 0 1440 690" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <radialGradient id="sky" cx="30%" cy="82%" r="74%">
+ <stop stop-color="#ffac7e"/><stop offset=".19" stop-color="#e6678a"/><stop offset=".42" stop-color="#9d508a"/><stop offset=".76" stop-color="#482d6a"/><stop offset="1" stop-color="#272051"/></radialGradient>
+ <linearGradient id="water" x2="0" y2="1"><stop stop-color="#664489"/><stop offset="1" stop-color="#171632"/></linearGradient>
+ <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff5c3"/><stop offset="1" stop-color="#ffa48d"/></linearGradient>
+ <clipPath id="bands"><path d="M296 345h304v103H296zM296 452h304v15H296zM296 473h304v14H296zM296 495h304v11H296zM296 516h304v9H296zM296 537h304v7H296z"/></clipPath>
+ <g id="palm">
+ <path d="M-11 0Q-5-122 32-217Q4-112 11 0Z"/>
+ <path d="M31-213Q-11-242-70-188L-33-204L-33-200L-12-211L-14-206L5-213L7-209ZM31-214Q-52-200-53-129L-43-151V-145L-29-167L-30-159L-17-179L-15-174L1-193L3-187Z"/>
+ <path d="M31-214Q-6-221-9-112L-2-130L2-126L7-154L11-149L16-179L19-174L23-190L26-186ZM31-214Q90-222 100-143L91-160L89-157L80-176L79-171L67-191L66-186L54-201L51-197Z"/>
+ <path d="M31-214Q97-254 139-188L113-205L114-200L93-211L96-206L74-215L76-211L58-216L57-213ZM30-214Q84-283 131-253L100-252L102-249L78-244L81-241L61-236L65-234Z"/>
+ <path d="M31-214Q6-284-52-262L-35-259L-37-255L-13-252L-15-249L4-243L3-240L21-224ZM32-211Q8-282 63-289L48-274L53-275L40-257L44-256Z"/>
+ </g>
+</defs>
+<path fill="url(#sky)" d="M0 0h1440v690H0z"/>
+<g fill="#ffe4dc" opacity=".8"><circle cx="73" cy="60" r="1.7"/><circle cx="456" cy="80" r="1.6"/><circle cx="384" cy="115" r="1.9"/><circle cx="528" cy="187" r="1.3"/><circle cx="557" cy="125" r="2"/><circle cx="323" cy="32" r="1.2"/><circle cx="601" cy="263" r="2"/></g>
+<circle cx="448" cy="510" r="113" fill="url(#sun)" clip-path="url(#bands)"/>
+<path d="M0 508H70V466H112V507H161V482H187V456H224V496H238V430H254V418H274V430H291V492H306V467H350V509H373V490H395V512H487V486H503V466H523V480H547V441H564V408H596V490H743V565H0Z" fill="#61386b"/>
+<path d="M0 496H42V523H118V505H133V476H160V484H179V520H207V510H246V537H284V519H307V501H322V489H345V500H361V523H401V533H454V523H511V500H552V522H577V471H620V507H645V555H0Z" fill="#342453"/>
+<path d="M0 552H1440V690H0Z" fill="url(#water)"/>
+<g stroke="#ffcd9d" stroke-width="4" opacity=".82"><path d="M255 444H280 M256 455H280 M256 466H280 M316 510H345 M315 519H338 M571 434h15 M571 446h15 M571 458h15 M137 494h10 M387 560H526 M350 569H463 M448 578H560 M359 590H482 M400 603H504 M427 620H457 M398 638H462 M443 656H453"/></g>
+<g stroke="#ffade3" stroke-width="2" opacity=".48"><path d="M75 566H242 M196 573H356 M39 582H167 M242 597H391 M241 614H310 M453 597H608 M501 619H663 M498 648H562 M296 660H414"/></g>
+<g fill="#1e173b"><use href="#palm" transform="translate(125 615) scale(.73)"/><use href="#palm" transform="translate(566 572) scale(.54)"/><use href="#palm" transform="translate(1437 630) scale(-1.1 1.1)"/></g>
+<g fill="#12152e"><use href="#palm" transform="translate(-19 670) scale(.96)"/><path d="M0 569Q103 594 166 601L268 657L398 690H0Z"/></g>
+</svg>
+<header class="title"><div class="mark">GTA VI <i></i> VODKA</div><div class="word">Vice<em>Phone</em></div></header>
+<div class="device"><div class="glass"><iframe title="Phone shortcuts" src="/index.html"></iframe></div></div>
+<div class="device"><div class="glass"><iframe title="Snapmatic controls" src="/index.html"></iframe></div></div>
+</html>

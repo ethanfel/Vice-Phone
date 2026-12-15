@@ -1,0 +1,141 @@
+// The script thread is the only writer of slots 0..15. Aligned words are atomic.
+// Slot 2 is odd during a telemetry update. Slot 18 commits one phone command.
+use serde_json::{Value, json};
+use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+#[cfg(windows)]
+use windows_sys::Win32::{
+    Foundation::CloseHandle,
+    System::{Memory::*, SystemInformation::GetTickCount, Threading::*},
+};
+
+const N: usize = 1024;
+type Cells = [AtomicU32; N];
+pub struct Link {
+    #[cfg(windows)]
+    view: usize,
+    #[cfg(windows)]
+    owner: usize,
+    #[cfg(not(windows))]
+    mock: Cells,
+    #[cfg(not(windows))]
+    start: std::time::Instant,
+}
+#[cfg(windows)]
+impl Link {
+    pub fn open(name: &str, pid: u32) -> Option<Self> {
+        if !name.starts_with(&format!("Local\\VicePhone-{pid}-")) || name.contains('\0') {
+            return None;
+        }
+        let name: Vec<u16> = name.encode_utf16().chain([0]).collect();
+        // Map the fixed-size page created by the plugin. The view and game process
+        // handle live until this short-lived process exits. No game memory access.
+        unsafe {
+            let process = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+            if process.is_null() {
+                return None;
+            }
+            let mapping = OpenFileMappingW(FILE_MAP_ALL_ACCESS, 0, name.as_ptr());
+            if mapping.is_null() {
+                return None;
+            }
+            let p = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, size_of::<Cells>()).Value;
+            CloseHandle(mapping);
+            if p.is_null() {
+                return None;
+            }
+            let s = Self {
+                view: p as usize,
+                owner: process as usize,
+            };
+            (s.get(0) == 0x31504856 && s.get(15) == 1794606036).then_some(s)
+        }
+    }
+    fn words(&self) -> &Cells {
+        // The aligned view has one owner for the life of this process.
+        unsafe { &*(self.view as *const Cells) }
+    }
+    pub fn ended(&self) -> bool {
+        self.get(1) != 0 || unsafe { WaitForSingleObject(self.owner as _, 0) != 258 }
+    }
+    pub fn now(&self) -> u32 {
+        unsafe { GetTickCount() }
+    }
+}
+
+#[cfg(not(windows))]
+impl Link {
+    pub fn preview() -> Self {
+        let link = Self {
+            mock: [const { AtomicU32::new(0) }; N],
+            start: std::time::Instant::now(),
+        };
+        for (i, w) in [
+            18,
+            42,
+            1 | 2 | 8 | 32 | 64,
+            180f32.to_bits(),
+            45f32.to_bits(),
+            317f32.to_bits(),
+            18.6f32.to_bits(),
+            930f32.to_bits(),
+            1390f32.to_bits(),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            link.set(i + 3, w)
+        }
+        link
+    }
+    fn words(&self) -> &Cells {
+        &self.mock
+    }
+    pub fn now(&self) -> u32 {
+        self.start.elapsed().as_millis() as u32
+    }
+    pub fn ended(&self) -> bool {
+        false
+    }
+}
+impl Link {
+    pub fn get(&self, idx: usize) -> u32 {
+        self.words()[idx].load(SeqCst)
+    }
+    pub fn set(&self, idx: usize, v: u32) {
+        self.words()[idx].store(v, SeqCst)
+    }
+    pub fn post(&self, id: u32) -> Option<u32> {
+        if !self.fresh() || self.get(5) & 13 != 13 || self.get(18) != self.get(12) {
+            return None;
+        }
+        let req = self.get(18).wrapping_add(1);
+        self.set(16, id);
+        self.set(17, self.now());
+        self.set(18, req);
+        Some(req)
+    }
+    fn fresh(&self) -> bool {
+        !cfg!(windows) || (self.get(2) > 0 && self.now().wrapping_sub(self.get(14)) < 1200)
+    }
+    pub fn snapshot(&self) -> Option<Value> {
+        let seq = self.get(2);
+        if seq & 1 != 0 {
+            return None;
+        }
+        if !self.fresh() {
+            return Some(json!({"live":false}));
+        }
+        let flag = |n: u32| self.get(5) & n != 0;
+        let f = |i| f32::from_bits(self.get(i));
+        let v = json!({
+            "live":true,"preview":cfg!(not(windows)),
+            "time": (self.get(3)<24 && self.get(4)<60).then(||format!("{:02}:{:02}",self.get(3),self.get(4))),
+            "pos":flag(1).then(||[f(6),f(7)]),"heading":f(8),"speed":f(9),
+            "waypoint":flag(2).then(||[f(10),f(11)]),"vehicle":flag(32),"phone":flag(64).then(||flag(16)),
+            "controls":flag(4),"focus":flag(8),"ack":self.get(12),"result":self.get(13),
+            "menuControls":self.get(23)>=1,"screenFeedback":self.get(23)==2,
+            "grid":match self.get(24) {1=>Some(false),2=>Some(true),_=>None}
+        });
+        (seq == self.get(2)).then_some(v)
+    }
+}

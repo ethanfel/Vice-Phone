@@ -1,0 +1,65 @@
+# Vice Phone user guide
+
+[Install and pair](../README.md) · [Releases](https://github.com/ethanfel/Vice-Phone/releases)
+
+## Check the PC installation
+
+The active mod folder should look like this.
+
+```text
+mods/
+├── ViceHook.dll
+├── VicePhone.asi
+└── VicePhone/
+    ├── Bridge.exe
+    └── VicePhone.ini
+```
+
+The plugin loads the bridge automatically. Launch the game the way you normally do. The supported game build is Series 1.0.2.1 (1794606036). On Proton, make sure your launcher can access the mod folder.
+
+**Updating** — Close the game. Replace `VicePhone.asi` and `VicePhone/Bridge.exe` together. Keep `VicePhone.ini` and `Paired.key`. Install the new APK over the previous version.
+
+**Removing** — Close the game, delete `VicePhone.asi` and the `VicePhone` subfolder, then uninstall the Android app. Other plugins may still need ViceHook.
+
+## Connection help
+
+- **No QR code** — Wait until gameplay starts and press **Alt + Home**. On a French keyboard, Home may be labeled **Début** or **↖**. If already paired, the first press stops the bridge. Press again to show a new code. Check `ViceHook.log` for Vice Phone startup messages.
+- **Overlay hidden** — Try borderless mode. Alternatively, set `PairPage=1` in `VicePhone.ini` and start pairing. Open `VicePhone/Pair.html` on your PC while the QR is visible. Keep the page private and remove it if a crash leaves it behind.
+- **Waiting for your PC** — Check that the PC and phone can reach each other on the same network. Guest Wi-Fi can isolate devices. Allow incoming TCP port **17890** from your home network in the PC firewall. Keep the rule across restarts. Do not forward this port on your router. For multiple network adapters, change `Bind=auto` to the PC's home network IPv4 address and restart the bridge.
+- **Browser access** — Scan the PC code with the regular camera app and open the link in a modern browser. This temporary session uses plain HTTP and WebSocket traffic. The Android app supports saved pairing, encrypted messages and notifications.
+- **Disconnect** in Options stops the Android connection and keeps the pairing. Tap **Reconnect** to resume. **Alt + Home** switches the bridge off for the current game session. Set `AutoStart=0` for manual startup each time.
+- **Lost phone** — Press **Alt + Shift + Home** in the game to forget the saved phone. On Android, **Forget PC** removes the saved pairing from the disconnected screen.
+
+One device or tab can connect at a time. Pairing another Android device replaces the previous pairing. Keep the QR, its link and `Paired.key` private. QR codes expire after two minutes without a client.
+
+## Phone controls
+
+Keep the game focused. Open shortcuts from a closed phone or the in-game app grid. A shortcut waits for the opening animation and moves to the icon one input at a time. **Cancel** stops the sequence.
+
+| Control | Action |
+|---|---|
+| Direction pad | Tap or swipe to navigate. |
+| OK | Confirm or open the highlighted item, including a Snapmatic video. |
+| Tabs | Switch sections within an app. |
+| Options / Extra | Trigger the R or Y menu action when available. |
+| Reminders | Send the R action from the home grid. |
+| Shutter / Respond | Take a photo in Camera or use the reply action in WhatUp. |
+| Back / Apps / Android Back | Send one Back from an app panel. |
+| Answer | Use while a call is ringing. This may open the phone at other times. |
+| Accept alert / Decline | Respond to an in-game notification. |
+
+**Menu sync** is experimental. Only a specific TrueKeys build supports the menu check. When the game reports its grid, Android returns to the icons. When feedback is unavailable, Android returns to the icons after one acknowledged Back. If the PC stayed in a submenu, tap **Controls**. If the PC is already on the grid, tap **Match PC grid** to return without sending another Back.
+
+The app estimates the selection. It cannot read the selected icon, app list, unlocks or messages. Change the names, order and control profiles in **Options → Game app layout**. Enable **Keep selection after closing** if the game reopens at your last app. Otherwise shortcuts start from WhatUp.
+
+## Driving and notifications
+
+- **Drive** shows speed, peak speed and trip distance. Choose metric or imperial units in Options.
+- **Navigate** shows your trail and a straight line to the waypoint you set in the game.
+- Android can alert you when the phone opens, a waypoint changes or you come within 35 m of it. Manual phone opens can also trigger an alert. The app cannot reliably detect incoming calls or read message content. Use **Options → Test Android notification** to check your notification settings.
+
+## Data and diagnostics
+
+The game shares time, position, waypoint, speed, heading, phone visibility, optional grid state, focus and input receipts over your local network. The Android scanner processes frames locally. No game video or audio is streamed. Set `Controls=0` in the PC configuration for a read-only dashboard. The switch under Android Options affects that device only.
+
+`ViceHook.log` records phone visibility and control results. A sent input means the game received a command. It may have ignored the action. If TrueKeys is present, the bridge briefly checks new prompt lines after an Open command. Log text stays on the PC. **Alt + End** while paired logs changes in HUD identifiers for 45 seconds. Never share your pairing page or key when reporting bugs.

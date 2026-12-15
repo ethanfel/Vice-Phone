@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Package only redistributable files. All host-specific files stay outside this allowlist."""
+import hashlib,sys,zipfile
+from pathlib import Path
+assert len(sys.argv)==2, 'Supply the path to the optional original ViceHook 0.9.0 DLL'
+host=Path(sys.argv[1])
+assert hashlib.sha256(host.read_bytes()).hexdigest()=='09a195f4ca558cf93ac284f2efb161a5bd6958c11a4fde89c2e689f049151541'
+out=Path('dist')
+out.mkdir(exist_ok=True)
+apk=out/'VicePhone-0.3.3.apk'
+bundle=out/'VicePhone-0.3.3.zip'
+with zipfile.ZipFile(bundle,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+    for name in ('README.md','BUILD.md','NOTICE.md','LICENSE','docs/guide.md','docs/cover.png'): z.write(name)
+    for p in sorted(Path('LICENSES').glob('*')):z.write(p)
+    for name in ('VicePhone.asi','VicePhone/VicePhone.ini','VicePhone/Bridge.exe'):
+        z.write(Path('target/package/mods')/name,'mods/'+name)
+    z.write(host,'dependency/ViceHook.dll')
+    z.write(apk,'android/'+apk.name)
+    for item in ('.gitignore','LICENSE','LICENSES/*.txt','LICENSES/ViceHook-NOTICE.md','NOTICE.md','README.md','BUILD.md','docs/cover.html','docs/cover.png','docs/guide.md','Cargo.toml','Cargo.lock','rust-toolchain.toml','VicePhone.ini','src/*.rs','src/*.cpp','tests/*.cpp','tests/*.py','tools/build','tools/apk','tools/illustrate','tools/package','tools/notices','android/java/*.java','android/res/drawable/*.xml','android/AndroidManifest.xml','web/*'):
+        for p in sorted(Path('.').glob(item)):
+            if p.is_file():z.write(p,'source/'+str(p))
+with zipfile.ZipFile(bundle) as z:
+    assert z.testzip() is None
+    assert z.read('android/'+apk.name)==apk.read_bytes()
+    for name in z.namelist():
+        assert not name.startswith('/') and '..' not in name
+        assert not any(b in name.lower() for b in ('pair.html','paired.key','testhost.exe','savegame','settings-v','pass','/target/','/local/','.p12','key.jks','truekeys.ini','run.log'))
+        data=z.read(name)
+        assert all(str(path).encode(enc) not in data for path in (Path.home(),Path.cwd()) for enc in ('utf-8','utf-16le'))
+    print('ZIP verified',len(z.namelist()),'files')
+(out/'SHA256SUMS').write_text(''.join(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n' for p in [bundle,apk]))

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Build the optional companion with Android SDK 37. Private signing material stays outside the mod.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+sdk=${ANDROID_HOME:?Set ANDROID_HOME to your Android SDK}
+bt="$sdk/build-tools/37.0.0"
+platform="$sdk/platforms/android-37.0/android.jar"
+work="$PWD/target/android"
+mkdir -p "$work"/{generated,classes,dex,lib} dist
+# Use exact Maven versions. Use the Gradle cache first.
+dependency() {
+    local group=$1 name=$2 version=$3 file="$2-$3.jar"
+    local old="$HOME/.gradle/caches/modules-2/files-2.1/$group/$name/$version"
+    local target="$work/lib/$file"
+    if [[ ! -s "$target" ]]; then
+        local match
+        match=$(find "$old" -name "$file" -print -quit 2>/dev/null || :)
+        if [[ -f "$match" ]]; then cp "$match" "$target"
+        else curl --fail --location --silent --show-error "https://repo.maven.apache.org/maven2/${group//.//}/$name/$version/$file" --output "$target.part"
+             mv "$target.part" "$target"
+        fi
+    fi
+}
+dependency com.google.zxing core 3.5.3
+echo "8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82  $work/lib/core-3.5.3.jar" | sha256sum --check --status
+dependency com.squareup.okhttp3 okhttp 4.12.0
+dependency com.squareup.okio okio-jvm 3.9.1
+dependency org.jetbrains.kotlin kotlin-stdlib 2.2.0
+dependency org.jetbrains annotations 23.0.0
+"$bt/aapt2" compile --dir android/res -o "$work/res.zip"
+"$bt/aapt2" link -I "$platform" --manifest android/AndroidManifest.xml --java "$work/generated" -A web -o "$work/base.apk" "$work/res.zip"
+javac --release 11 -Xlint:-options -d "$work/classes" -cp "$platform:$work/lib/*" android/java/*.java "$work/generated/local/vicephone/companion/R.java"
+jar cf "$work/classes.jar" -C "$work/classes" .
+"$bt/d8" --min-api 26 --release --lib "$platform" --output "$work/dex" "$work/classes.jar" "$work/lib/"*.jar
+(cd "$work/dex" && zip -q "../base.apk" classes*.dex)
+"$bt/zipalign" -f -P 16 4 "$work/base.apk" "$work/aligned.apk"
+signer="${VICEPHONE_KEYS:-$HOME/.local/share/vice-phone/signing}"
+(
+umask 077
+mkdir -p "$signer"
+if [[ ! -f "$signer/local.p12" ]]; then
+    [[ -s "$signer/pass" ]] || openssl rand -hex 32 > "$signer/pass"
+    keytool -genkeypair -alias vicephone -keystore "$signer/local.p12" -storepass:file "$signer/pass" -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=Vice Phone local build"
+fi
+"$bt/apksigner" sign --ks "$signer/local.p12" --ks-pass "file:$signer/pass" --out "$work/signed.apk" "$work/aligned.apk"
+)
+"$bt/apksigner" verify --verbose "$work/signed.apk"
+install -m 644 "$work/signed.apk" dist/VicePhone-0.3.3.apk
