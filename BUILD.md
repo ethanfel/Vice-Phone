@@ -27,7 +27,7 @@ Packaging requires Python 3.11 or newer. Run `tools/notices` when Rust dependenc
 
 ```sh
 tools/package /path/to/ViceHook.dll
-(cd dist/0.4.0-rc.2 && sha256sum --check SHA256SUMS)
+(cd dist/0.4.0 && sha256sum --check SHA256SUMS)
 ```
 
 The archive contains the mod, Android installer, optional ViceHook dependency, documentation, notices and source. The packager checks the DLL digest and uses a file allowlist.
