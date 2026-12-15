@@ -125,7 +125,7 @@ static void launch(bool resume = false) {
     const auto path = directory + L"Bridge.exe";
     auto cmd = L"\"" + path + L"\" " + name + L" " + std::to_wstring(pid) + L" " + bind + L" " +
                std::to_wstring(port);
-    // The local launcher runs in Vodka/bin. Other installs can run from the game folder.
+    // The working directory can be the launcher's bin folder or the game folder.
     // The bridge uses a fresh pair of menu prompts as an optional readiness signal.
     for (const wchar_t *relative : {L"..\\truekeys\\game\\truekeys.log", L"truekeys.log"}) {
         wchar_t full[4096]{};

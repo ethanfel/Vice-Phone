@@ -4,7 +4,7 @@ version = "0.3.3"
 edition = "2024"
 license = "GPL-3.0-only"
 repository = "https://github.com/ethanfel/Vice-Phone"
-description = "Use an Android phone or browser to control the in-game phone in GTA VI on Vodka."
+description = "Use an Android phone or browser to control the in-game phone in GTA VI."
 publish = false
 
 [dependencies]

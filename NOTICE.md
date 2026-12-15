@@ -2,7 +2,7 @@
 
 The original Vice Phone code, artwork and documentation are licensed under the GNU General Public License version 3 only (GPL-3.0-only). See [LICENSE](LICENSE). Third-party components retain the licenses listed below.
 
-Vice Phone is an independent companion mod. It is not affiliated with Rockstar Games, Take-Two, Vodka, ViceHook or TrueKeys. No game files or saved data are included.
+Vice Phone is an independent companion mod. It is not affiliated with Rockstar Games, Take-Two, ViceHook or TrueKeys. No game files or saved data are included.
 
 - The plugin uses the [ViceHook SDK](https://github.com/0x000NULL/vicehook) 0.9.0 by Ethan Aldrich. The optional ViceHook.dll is supplied unchanged. The SDK and DLL notices are in LICENSES/ViceHook*. The MinHook 1.3.3 and HDE notices are in [LICENSES/MinHook.txt](LICENSES/MinHook.txt).
 - The SDK's native wrappers derive from [ScriptHook VI NativeDB](https://github.com/modpapi/scripthook-vi) under CC BY 4.0. See LICENSES/NativeDB.txt. Vice Phone uses selected wrappers to read telemetry and send phone actions.

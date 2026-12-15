@@ -4,7 +4,9 @@
 
 ## Check the PC installation
 
-The active mod folder should look like this.
+Use the folder your launcher reads at startup. If ViceHook is installed, look for the folder containing `ViceHook.dll`. Otherwise check your launcher settings or the [ViceHook installation guide](https://github.com/0x000NULL/vicehook/blob/v0.9.0/README.md#other-layers). If your launcher sets `LARP_MODS_DIR`, use that path.
+
+After copying the files, the folder should look like this.
 
 ```text
 mods/
@@ -31,6 +33,20 @@ The plugin loads the bridge automatically. Launch the game the way you normally 
 - **Lost phone** — Press **Alt + Shift + Home** in the game to forget the saved phone. On Android, **Forget PC** removes the saved pairing from the disconnected screen.
 
 One device or tab can connect at a time. Pairing another Android device replaces the previous pairing. Keep the QR, its link and `Paired.key` private. QR codes expire after two minutes without a client.
+
+## App shortcuts
+
+The default grid has 10 shortcuts, in this order.
+
+| First | Second | Third | Fourth |
+|---|---|---|---|
+| WhatUp | Contacts | Camera | Fitness |
+| Gallery | Snapmatic | News | Weather |
+| WAiNK | Settings | | |
+
+**Reminders** has its own button above the grid. The PC runs the apps. Vice Phone sends controls and cannot read which apps you have unlocked.
+
+If you see another app in the game, such as RydeMe or BuckMe, open **Options → Game app layout → Add app**. Leave the control profile on **App** for the standard directional pad, name the shortcut and use **↑** to move it to the same position as on the PC. You can have up to 16 shortcuts. A custom shortcut uses the selected controls and does not add a new app to the game.
 
 ## Phone controls
 
