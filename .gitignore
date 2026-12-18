@@ -16,3 +16,9 @@ __pycache__/
 *.dll
 *.asi
 Pair.html
+
+/universal/dist/
+/universal/target/
+/universal/third_party/vicehook/
+*.web.part
+Updates.channel

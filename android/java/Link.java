@@ -36,6 +36,14 @@ public final class Link extends Service {
     private String address,token;
     private Trust trust;
     private Discovery discovery;
+    Viewfinder lens;
+    int cameraState=-1;
+    private boolean previewAvailable;
+    String viewState="";
+    boolean previewReady(){return previewAvailable;}
+    boolean gamePhoneOpen(){return Boolean.TRUE.equals(phone);}
+    boolean lensReady(){return active==this&&connected&&authenticated&&!locked&&cameraState>=0;}
+    void pose(String msg){if(lensReady()&&socket.queueSize()<1024)transmit(msg);}
     private boolean authenticated;
     private long started;
     private int retry=1;
@@ -44,6 +52,8 @@ public final class Link extends Service {
     private String waypoint="";
     private Boolean phone;
     final PhoneSync sync=new PhoneSync();
+    final WhatUpAlerts whatUp=new WhatUpAlerts();
+    final WhatUpInbox inbox=new WhatUpInbox();
     private boolean autoReply;
     private long autoAck=-1;
     private int manualReplies;
@@ -100,6 +110,7 @@ public final class Link extends Service {
         manager=getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,"PC connection",NotificationManager.IMPORTANCE_LOW));
         manager.createNotificationChannel(new NotificationChannel("phone","In-game phone activity",NotificationManager.IMPORTANCE_DEFAULT));
+        manager.createNotificationChannel(new NotificationChannel("whatup","WhatUp messages",NotificationManager.IMPORTANCE_DEFAULT));
         NotificationChannel calls=new NotificationChannel("calls","In-game calls",NotificationManager.IMPORTANCE_HIGH);
         calls.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
             new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build());
@@ -168,6 +179,7 @@ public final class Link extends Service {
         handler.removeCallbacks(reconnect);
         started=SystemClock.elapsedRealtime();
         authenticated=false;
+        whatUp.reset();inbox.reset();
         try{trust=new Trust(token);}catch(Exception e){finish("Pair again to replace the saved key.");return;}
         Request req=new Request.Builder().url("ws://"+address+"/link").header("Origin","http://"+address).build();
         final String hello=trust.hello();
@@ -195,9 +207,15 @@ public final class Link extends Service {
                 final long arrivedAt=SystemClock.elapsedRealtime();
                 handler.post(()->{
                     if(ws!=socket||active!=Link.this)return;
-                    if(data.size()>4096){lost(ws);return;}
+                    if(data.size()>(authenticated?4000016:4096)){lost(ws);return;}
                     try{
-                        String clear=trust.decrypt(data);
+                        byte[] plain=trust.decryptBytes(data);
+                        if(authenticated&&plain.length>=12&&plain[0]=='V'&&plain[1]=='P'){
+                            if(lens!=null)lens.packet(plain);
+                            return;
+                        }
+                        if(plain.length>4096){lost(ws);return;}
+                        String clear=new String(plain,java.nio.charset.StandardCharsets.UTF_8);
                         if(!authenticated){
                             if(!new JSONObject(clear).optBoolean("saved")){
                                 finish("PC could not save the pairing. Check the VicePhone folder.");return;
@@ -253,6 +271,8 @@ public final class Link extends Service {
             clearCall();
             resetPrompt();
             if(connected){lostAt=SystemClock.elapsedRealtime();manager.notify(1,connection("Waiting for your game"));}
+            inbox.reset();manager.cancel(12);
+            if(lens!=null)lens.close();cameraState=-1;
             connected=false;authenticated=false;snapshot=null;reply=null;baseline=false;phone=null;socket=null;
             sync.reset();autoReply=false;autoAck=-1;manualReplies=0;
             ws.cancel();discover();
@@ -295,14 +315,73 @@ public final class Link extends Service {
                 }
                 return;
             }
+            if(d.has("whatUpBook")){
+                if(connected&&authenticated&&inbox.offered){
+                    String previous=inbox.owner;
+                    inbox.packet(d);
+                    if(!previous.isEmpty()&&!previous.equals(inbox.owner))manager.cancel(12);
+                }
+                return;
+            }
+            if(d.has("whatUpEvent")){
+                if(!connected||!authenticated)return;
+                JSONArray a=d.optJSONArray("lines");
+                if(a==null||a.length()<1||a.length()>4)return;
+                String[] lines=new String[a.length()];
+                for(int i=0;i<lines.length;i++)lines[i]=a.optString(i,"");
+                String body=whatUp.batch(d.optLong("whatUpEvent"),lines);
+                if(body!=null&&manager.areNotificationsEnabled()){
+                    try{
+                        JSONArray names=d.optJSONArray("names"),keys=d.optJSONArray("threads");
+                        String sender=names==null?"":names.optString(0,"");
+                        String thread=keys==null?"":keys.optString(0,"");
+                        boolean group=false;
+                        for(int i=1;i<lines.length;i++){
+                            if(keys==null||!thread.equals(keys.optString(i,"")))thread="";
+                            if(names==null||!sender.equals(names.optString(i,"")))group=true;
+                        }
+                        if(group){
+                            StringBuilder combined=new StringBuilder();
+                            for(int i=0;i<lines.length;i++){
+                                if(i>0)combined.append('\n');
+                                combined.append(names.optString(i,"WhatUp")).append(": ").append(lines[i]);
+                            }
+                            body=combined.toString();
+                        }
+                        String title=!group&&!sender.isEmpty()?sender+" · WhatUp":"WhatUp · GTA VI";
+                        Intent go=new Intent(this,Home.class).setAction(Home.READ_WHATUP)
+                            .putExtra("thread",thread).putExtra("owner",d.optString("owner",""))
+                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                        PendingIntent tap=PendingIntent.getActivity(this,12,go,
+                            PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+                        Notification.Builder n=note("whatup",title,body).setContentIntent(tap)
+                            .setCategory(Notification.CATEGORY_MESSAGE)
+                            .setStyle(new Notification.BigTextStyle().bigText(body))
+                            .setPublicVersion(note("whatup","Vice Phone","WhatUp activity").build())
+                            .setAutoCancel(true).setTimeoutAfter(180000);
+                        manager.notify(12,n.build());
+                    }catch(SecurityException ignored){}
+                }
+                return;
+            }
             if(!d.has("live"))return;
+            cameraState=d.optInt("lens",-1);
+            previewAvailable=d.optBoolean("canView");
+            viewState=d.optString("viewState","");
+            if(authenticated&&d.optBoolean("whatUpTest")&&d.optBoolean("live")){
+                NotificationChannel c=manager.getNotificationChannel("whatup");
+                inbox.offered=d.optBoolean("whatUpReader");
+                boolean alerts=manager.areNotificationsEnabled() && c!=null &&
+                    c.getImportance()!=NotificationManager.IMPORTANCE_NONE;
+                if(whatUp.request(true,inbox.offered||alerts))transmit(inbox.offered?"whatup-v2":"whatup-v1");
+            }
             received=arrivedAt;
             if(!connected){manager.notify(1,connection("Connected to your gaming PC"));connected=true;}
             snapshot=data;
             if(!d.getBoolean("live")){
                 // The bridge can connect before the first game tick. Retain the
                 // short foreground trigger only during that initial handshake.
-                if(baseline)sync.reset();
+                if(baseline){sync.reset();inbox.clear();manager.cancel(12);}
                 clearCall();prompt(false);baseline=false;phone=null;
                 return;
             }
@@ -319,7 +398,7 @@ public final class Link extends Service {
                 autoAck=-1;
                 if(d.optInt("result")!=1)sync.reset();
             }
-            String nextAction=sync.sample(received,canAct&&(call.isEmpty()||"idle".equals(call)),
+            String nextAction=sync.sample(received,lens==null&&canAct&&(call.isEmpty()||"idle".equals(call)),
                 phone,d.isNull("grid")?null:d.getBoolean("grid"),d.optBoolean("gridReady"),
                 autoReply||autoAck>=0||manualReplies>0||SystemClock.elapsedRealtime()-received>500);
             if(nextAction!=null){

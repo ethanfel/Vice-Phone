@@ -1,4 +1,4 @@
-// Vice Phone / ViceHook 0.9.0. All calls to the game run on its script fiber.
+// Vice Phone / ViceHook 0.13.0. All calls to the game run on its script fiber.
 // Phone visibility layout and action IDs from FiveNine/truekeys (see NOTICE.md).
 #include "natives.h"
 #include <algorithm>
@@ -8,10 +8,25 @@
 #include <string>
 #include <array>
 #include "vise.hpp"
+#include "whatup.hpp"
+#include "phone_ui.hpp"
 
 namespace {
 constexpr uint32_t Build = 1794606036, Magic = 0x31504856;
-constexpr unsigned Bytes = 4096;
+// Only publish the stable in-game IDs and game order, never save files or text.
+constexpr unsigned History = 256, Order = History + whatup::Count, OrderLimit = 4096;
+constexpr unsigned Meta=Order+OrderLimit, Bytes=4*(Meta+256*3);
+static phoneui::Reader ui;
+static bool watching, gridSeen, uiBusy;
+static uint32_t pendingCall;
+static bool wasTalking;
+struct ViseInbox {
+    whatup::Diff diff{};
+    uint32_t due{};
+    bool active{};
+    void reset(){diff.reset();due=0;active=false;}
+};
+static ViseInbox backupInbox;
 enum Slot {
     Signature,
     Stop,
@@ -47,6 +62,27 @@ enum Slot {
     QR = 64
 };
 static_assert(GridData + 34 <= GridAvailable && UnreadTiles < QR);
+// Pairing QR occupies slots 64..165 at most. Keep test IDs in a separate range.
+static_assert(QR+(57*57+31)/32 < 192);
+static whatup::Reader observer;
+static uint32_t watchSession, watchEvent, bookRevision;
+static unsigned character;
+static uint32_t nextModel;
+static bool readPhone(uint64_t a, void* out, size_t n) {
+    SIZE_T bytes=0;
+    return ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<const void*>(a),
+                             out,n,&bytes) && bytes==n;
+}
+// Same 64-bit model keys as ViceHook's model_key. The generated Hash
+// wrapper truncates this native to 32 bits.
+static unsigned activePhone(Ped ped) {
+    constexpr uint64_t modelKey=0x6DEF2C9A2589560Cull;
+    if (!ped.valid() || !nativeExists(modelKey)) return 0;
+    const auto model=vh::invoke<uint64_t>(modelKey,ped);
+    if (model==0xFBF1DAE41545B75Dull) return 0x072b3ff4;
+    if (model==0x6B13B6B43F959856ull) return 0xd058819f;
+    return 0;
+}
 static companion::Vise vise;
 static HMODULE selfModule;
 enum Flag { Player = 1, Waypoint = 2, Writable = 4, Focus = 8, Phone = 16, Driving = 32, Known = 64 };
@@ -65,11 +101,12 @@ constexpr Hash inputHash(const char *name) {
     return hash + (hash << 15);
 }
 constexpr Hash Inputs[] = {0,          0x4cf871d0, 0x911cb09e, 0x4403f97f, 0xad7fcc5b, 0x65f9ec5b,
-                           0x43dbf61f, 0x308588e6, 0x085e9ac1, 0xed3bb0ff, 0x59e9dc49, 0x360f061b,
+                           0x43dbf61f, 0x308588e6, 0x085e9ac1, 0xed3bb0ff, 0x59e9dc49, 0x1f65ae1c,
                            0xfbd7b3e6, 0x4cf871d0,
                            inputHash("input_game_menu_tab_left"), inputHash("input_game_menu_tab_right"),
                            inputHash("input_game_menu_extra_option"), inputHash("input_game_menu_option"),
                            inputHash("input_game_menu_accept")};
+static_assert(Inputs[Photo] == inputHash("input_viewfinder_take_photo"));
 static_assert(Inputs[Options] == Inputs[Reminders] && Inputs[Select] == inputHash("input_game_menu_accept"));
 static_assert(Inputs[Answer] == Inputs[Open] && Inputs[Answer] != Inputs[Respond]);
 constexpr uint64_t ControlNative = 0x045C4FA1175DA798ull;
@@ -91,6 +128,9 @@ static void notice(const char *line) {
 
 static void resetScreen();
 static void closeLink() {
+    observer.reset(); watchSession=watchEvent=0;
+    backupInbox.reset();ui.reset();
+    gridSeen=wasTalking=uiBusy=false;pendingCall=character=nextModel=0;
     resetScreen();
     if (cells) {
         put(Stop, 1);
@@ -129,6 +169,8 @@ static void launch(bool resume = false) {
         return;
     }
     put(Signature, Magic);
+    put(211,1);
+    put(204,3); // WhatUp reader protocol
     put(Version, Build);
     put(Resume, resume);
     put(MenuControls, 2);
@@ -411,6 +453,149 @@ static unsigned flags;
 static bool position(Vector3 v) {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::abs(v.x) < 100000 && std::abs(v.y) < 100000;
 }
+#include "lens.hpp"
+// The order array is optional. Only trust the canonical list class and
+// its element type, and keep an invalid order from hiding valid messages.
+static unsigned copyOrder() {
+    using namespace whatup;
+    Addr data{}, type{}, after{};
+    Header head{};
+    if (!observer.inside(observer.owner,32) ||
+        !readPhone(observer.owner+24,&data,8) ||
+        !observer.inside(data,sizeof(head)) || !readPhone(data,&head,sizeof(head)) ||
+        head.klass!=image+profile::array_type || head.size!=4 ||
+        head.count>OrderLimit || head.capacity<head.count || !valid(head.element) ||
+        !readPhone(head.element+16,&type,8) || type!=0x6692B2969DBE7167ull ||
+        !observer.inside(data,sizeof(head)+head.count*4)) return 0;
+    static std::array<Word,OrderLimit> values;
+    if (!readPhone(data+sizeof(head),values.data(),head.count*4) ||
+        !readPhone(observer.owner+24,&after,8) || after!=data) return 0;
+    unsigned n=0;
+    for (; n<head.count && values[n]; ++n) put(Order+n,values[n]);
+    return n;
+}
+static void attachWatchers() {
+    using Watch = BOOL (*)(uint64_t, decltype(&phoneui::observe));
+    auto module = GetModuleHandleW(L"ViceHook.dll");
+    auto watch = module ? std::bit_cast<Watch>(GetProcAddress(module, "nativeWatch")) : nullptr;
+    watching =
+        watch && watch(phoneui::Unregister, phoneui::observe) && watch(phoneui::Register, phoneui::observe);
+    logLine(watching ? "Vice Phone: UI observation available"
+                     : "Vice Phone: UI observation unavailable, using fallback");
+}
+static void sampleUI(DWORD now) {
+    uiBusy = vise.blocked;
+    if (!watching)
+        return;
+    phoneui::Memory mem{readPhone};
+    auto h = phoneui::home.load();
+    if (!vise.readGrid && !uiBusy) {
+        phoneui::Grid grid{};
+        if (h && !phoneui::chat.load() && phoneui::grid(mem, h, grid)) {
+            vise.state.grid = grid.data;
+            vise.state.enabled = grid.enabled;
+            vise.state.unread = grid.unread;
+            vise.state.home = 2;
+            if (!gridSeen)
+                logLine("Vice Phone: confirmed native phone grid");
+            gridSeen = true;
+        }
+    }
+    if (vise.state.call != companion::Unknown)
+        return;
+    auto c = phoneui::call.load();
+    uint8_t on{};
+    if (!c || mem.type(c) != 0x15d17818 || !mem.get(c + 8 + 0x50, on) || on > 1 ||
+        c != phoneui::call.load()) {
+        pendingCall = 0;
+        wasTalking = false;
+        return;
+    }
+    if (on) {
+        wasTalking = true;
+        vise.state.call = companion::Connected;
+    } else if (!wasTalking) {
+        if (!pendingCall)
+            pendingCall = now;
+        if (now - pendingCall >= 250)
+            vise.state.call = companion::Ringing;
+    }
+}
+// Only ask VISE for its full heap scan after a failed direct lookup.
+// Keep the usual incremental search and 500ms diff on the normal path.
+static whatup::Batch fallbackMessages(DWORD now, whatup::Batch batch) {
+    static std::array<vise_gameui_phone_message_v1, whatup::Count> rows{};
+    auto &diff = backupInbox.diff;
+    auto &next = backupInbox.due;
+    static whatup::Slots snapshot{};
+    auto &fallback = backupInbox.active;
+    if (!character || observer.owner || !vise.messages) {
+        backupInbox.reset();
+        return batch;
+    }
+    if (!observer.paused && !fallback)
+        return batch;
+    if (!next || int32_t(now - next) >= 0) {
+        next = now + 4000;
+        uint32_t n = 0;
+        bool ok = vise.messages(vise.api.ctx, rows.data(), uint32_t(rows.size()), &n) == VISE_OK && n &&
+                  n <= rows.size();
+        snapshot = {};
+        for (unsigned i = 0; ok && i < n; ++i) {
+            auto r = rows[i];
+            ok = r.slot < rows.size() && r.message_hash && r.thread_hash && !snapshot[r.slot].id;
+            if (ok)
+                snapshot[r.slot] = {r.message_hash, r.state};
+        }
+        if (ok) {
+            if (!fallback)
+                logLine("Vice Phone: using VISE message slots");
+            batch = diff.observe(snapshot);
+            fallback = true;
+        } else {
+            diff.reset();
+            fallback = false;
+        }
+    }
+
+    return batch;
+}
+static void publishMeta() {
+    auto copy = [](const auto &list, unsigned slot, unsigned start) {
+        put(slot, list.count);
+        for (unsigned i = 0; i < list.count; ++i) {
+            auto row = list.rows[i];
+            put(start++, row.key);
+            put(start++, row.label);
+            put(start++, row.info);
+        }
+    };
+    copy(ui.current.threads, 205, Meta);
+    copy(ui.current.messages, 206, Meta + 96 * 3);
+    copy(ui.current.reminders, 207, Meta + (96 + 128) * 3);
+    put(208, ui.current.hasReminders);
+}
+static const whatup::Diff &inboxDiff() { return backupInbox.active ? backupInbox.diff : observer.diff; }
+static void publishBook(bool refresh) {
+    if (!inboxDiff().ready() || !character) {
+        put(200, 0);
+        put(201, 0);
+        return;
+    }
+    if (!refresh && readSlot(200) && readSlot(201) == character)
+        return;
+    unsigned n = 0;
+    for (auto slot : inboxDiff().old)
+        if (slot.id)
+            put(History + n++, slot.id);
+    publishMeta();
+    put(201, character);
+    put(202, n);
+    put(203, copyOrder());
+    if (!++bookRevision)
+        ++bookRevision;
+    put(200, bookRevision);
+}
 static void sample(DWORD now) {
     Ped me = PLAYER::PLAYER_PED_ID();
     Vehicle car = me.valid() ? PED::GET_VEHICLE_PED_IS_USING(me, FALSE) : Vehicle{};
@@ -425,6 +610,7 @@ static void sample(DWORD now) {
     const auto oldCall = vise.state.call;
     vise.probe(now);
     vise.sample(now);
+    sampleUI(now);
     if (oldCall != vise.state.call) {
         const char *names[] = {"unavailable", "idle", "ringing", "connected"};
         char line[80];
@@ -446,7 +632,77 @@ static void sample(DWORD now) {
         logLine(!(flags & Known)  ? "Vice Phone: HUD unavailable"
                 : (flags & Phone) ? "Vice Phone: HUD open"
                                   : "Vice Phone: HUD closed");
+    const bool resumeSampling = !lastSample || DWORD(now - lastSample) > 1800;
+    const auto request = readSlot(192);
+    if (request != watchSession) {
+        observer.reset();
+        backupInbox.reset();
+        ui.reset();
+        watchSession = request;
+        watchEvent = 0;
+    }
+    whatup::Batch news{};
+    bool uiChange = false;
+    if (request && (flags & Player) && !resumeSampling) {
+        const auto previous = observer.status;
+        if (!nextModel || int32_t(now - nextModel) >= 0) {
+            auto next = activePhone(me);
+            if (character && character != next) {
+                ui.reset();
+                backupInbox.reset();
+                observer.reset();
+                phoneui::home.store(0);
+                phoneui::chat.store(0);
+                phoneui::call.store(0);
+                gridSeen = false;
+            }
+            character = next;
+            nextModel = now + 500;
+        }
+        news = observer.sample(now, image, readPhone);
+        const bool switching = backupInbox.active;
+        news = fallbackMessages(now, news);
+        uiChange = switching != backupInbox.active;
+        if (watching && inboxDiff().ready() && character) {
+            uiChange = ui.update(now, character, {readPhone}) || uiChange;
+            if (uiChange) {
+                char msg[150];
+                std::snprintf(
+                    msg, sizeof(msg), "Vice Phone: UI sync (%u threads, %u message details, %u reminders)",
+                    ui.current.threads.count, ui.current.messages.count, ui.current.reminders.count);
+                logLine(msg);
+            }
+        } else
+            ui.reset();
+        if (std::strcmp(previous, observer.status) != 0 || news.size) {
+            char report[128];
+            std::snprintf(report, sizeof(report), "Vice Phone WhatUp: %s (%u filled, %u added)",
+                          observer.status, observer.checked, news.size);
+            logLine(report);
+        }
+    } else {
+        observer.reset();
+        ui.reset();
+        backupInbox.reset();
+        character = 0;
+        nextModel = 0;
+    }
     InterlockedIncrement(cells + Sequence);
+    publishBook(news.size != 0 || uiChange);
+    put(209, uiBusy);
+    put(210, watching);
+    if (request != readSlot(193)) {
+        put(194, 0);
+        put(195, 0);
+        for (unsigned i = 0; i < 4; i++)
+            put(196 + i, 0);
+    }
+    put(193, request);
+    if (news.size) {
+        for (unsigned i = 0; i < 4; i++)
+            put(196 + i, news.ids[i]);
+        put(195,news.size);put(194,++watchEvent);
+    }
     put(Hour, hour);
     put(Minute, minute);
     put(Flags, flags);
@@ -454,7 +710,7 @@ static void sample(DWORD now) {
     put(Screen, vise.state.grid[0] ? 2 : menu);
     put(CallScreen, vise.state.call);
     put(ViseHome, vise.state.home);
-    put(GridAvailable, vise.readGrid ? 1 : 0);
+    put(GridAvailable, (vise.readGrid||gridSeen) ? 1 : 0);
     put(EnabledTiles, vise.state.enabled);
     put(UnreadTiles, vise.state.unread);
     put(GridData, vise.state.grid[0]);
@@ -498,13 +754,15 @@ static bool allowed(unsigned action) {
     // Incoming calls and notification prompts can arrive before the full phone HUD opens.
     if (action == Answer && vise.state.call != companion::Unknown)
         return vise.state.call == companion::Ringing;
-    if (action == GridSelect && vise.readGrid) {
+    if(uiBusy && action!=Answer && action!=Decline)return false;
+    if (action == GridSelect && (vise.readGrid||gridSeen)) {
         const unsigned focus = vise.state.grid[1];
         if (!focus || !(vise.state.enabled & (1u << (focus - 1)))) return false;
     }
     if (action == Answer || action == Accept || action == Decline)
         return true;
     unsigned hud = phoneFlags();
+    if (action == Photo) return !lens::handle && !vise.state.grid[0] && ((hud & Phone) || readSlot(222)==1);
     if (action == Open)
         return !(hud & Phone);
     return (hud & Phone) != 0;
@@ -611,6 +869,7 @@ static void scriptMain() {
                                  : "Vice Phone disabled: requires Series 1.0.2.1");
     else {
         image = reinterpret_cast<uintptr_t>(getGameBase());
+        attachWatchers();
         const bool paired = GetFileAttributesW((directory + L"Paired.key").c_str()) != INVALID_FILE_ATTRIBUTES;
         if (paired && GetPrivateProfileIntW(L"Phone", L"AutoStart", 1, (directory + L"VicePhone.ini").c_str()))
             launch(true);
@@ -620,7 +879,7 @@ static void scriptMain() {
     for (;;) {
         if (forgetPhone && supported) {
             toggle = forgetPhone = false;
-            closeLink();
+            lens::release();closeLink();
             if (DeleteFileW((directory + L"Paired.key").c_str()) || GetLastError() == ERROR_FILE_NOT_FOUND)
                 notice("Vice Phone forgotten   /   Alt + Home to pair");
             else
@@ -629,7 +888,7 @@ static void scriptMain() {
         if (toggle && supported) {
             toggle = false;
             if (cells) {
-                closeLink();
+                lens::release();closeLink();
                 notice("Vice Phone off");
             } else
                 launch();
@@ -641,7 +900,7 @@ static void scriptMain() {
                        : status == 4 ? "Vice Phone: pairing expired"
                        : status == 6 ? "Vice Phone: invalid pairing   /   Alt + Home to pair"
                                      : "Vice Phone: bridge closed");
-                closeLink();
+                lens::release();closeLink();
             } else {
                 if (status != lastStatus) {
                     if (status == 2)
@@ -656,8 +915,10 @@ static void scriptMain() {
                     DWORD now = GetTickCount();
                     if (!lastSample || now - lastSample >= 100)
                         sample(now);
+                    lens::tick(now);
                     commands(now);
                 } else {
+                    lens::release();
                     active = None;
                     ack = readSlot(Request);
                     result = 2;

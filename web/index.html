@@ -63,10 +63,11 @@
  <button data-page="settings"><svg><use href="#gear"/></svg>Options</button>
 </div>
 </nav>
-<button id="reminderBar" class="glass" aria-label="Open Reminders">
+<div id="reminderGroup"><button id="reminderBar" class="glass" aria-label="Open Reminders">
  <span class="icon waink"><svg aria-hidden="true"><use href="#reminderIcon"/></svg></span>
  <b>Reminders</b><kbd>R</kbd>
 </button>
+<button id="reminderRead" hidden>Read</button></div>
 <div id="apps" role="group" aria-label="In-game phone apps"></div>
 <div class="spacer"></div>
 <div id="picker"><span id="appName" role="status">WhatUp</span>
@@ -84,6 +85,7 @@
 <section class="page" id="remote" hidden>
 <div id="buttons">
 <div class="appTitle"><h1 id="currentApp">Controls</h1><span id="context"></span></div>
+<button id="lensOpen" hidden><svg><use href="#camera"/></svg> Viewfinder <small>Gyro · Live preview</small></button>
 <div class="glass card">
  <h2 id="phoneState">Waiting for game</h2>
  <button class="primary" data-cmd="open">Open in game</button>
@@ -145,6 +147,7 @@
 </section>
 <section class="page" id="settings" hidden>
 <h1>Options</h1>
+<button id="githubUpdates" hidden class="wide">GitHub updates · Release / Dev</button>
 <div class="glass card">
  <div id="followPhone" hidden>
   <h2>Game phone</h2>
@@ -154,7 +157,7 @@
  </div>
  <div id="notifications" hidden>
   <h2>Android alerts</h2>
-  <p>Get waypoint alerts and game call alerts with VISE. Outgoing calls may ring too. Without call detection, you’ll get phone-open alerts and a manual Answer action.</p>
+  <p>Get waypoint alerts and game call alerts with ViceHook or VISE. Outgoing calls may ring too. Without call detection, you’ll get phone-open alerts and a manual Answer action.</p>
   <button id="alert" class="wide">Test Android notification</button>
  </div>
  <details id="layout"><summary>Game app layout</summary>
@@ -175,7 +178,7 @@
  <p>Alt + Home on the PC ends this session. Start again for a new code. Pair only on trusted Wi-Fi.</p>
  <button id="android" hidden class="wide">Open Android app</button>
  <button id="disconnect" class="wide">Forget session</button>
- <p>Vice Phone · 0.4.1</p>
+ <p>Vice Phone · 0.4.6-dev.1</p>
 </div>
 </section>
 <footer hidden><button data-page="home"><span></span>Apps</button></footer>

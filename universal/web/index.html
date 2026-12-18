@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#526a8f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Vice Phone Universal</title>
+<meta name="apple-mobile-web-app-title" content="Vice Phone">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="stylesheet" href="/phone.css">
+<link rel="icon" href="/icon.svg">
+<script defer src="/phone.js"></script>
+</head>
+<body>
+<svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="handset" viewBox="0 0 24 24"><path d="M5 3 3 5q-1 5 6 11t10 5l2-2q1-1 0-2l-4-3q-1-1-2 0l-2 1q-3-1-5-5l2-2q1-1 0-2L7 3q-1-1-2 0Z" fill="currentColor" stroke-width="1"/></symbol>
+<symbol id="nav" viewBox="0 0 24 24"><path d="M12 2 21 22 12 17 3 22Z" fill="currentColor" stroke-width="1.5"/></symbol>
+<symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1" stroke-width="3"/></symbol>
+<symbol id="dash" viewBox="0 0 24 24"><path d="M4 19a10 10 0 1 1 16 0ZM12 15l5-7M5 13h1m1-5 1 1m4-4v1m6 7h1"/><circle cx="12" cy="15" r="1.5" fill="currentColor"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m5 13 4 4L20 6"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="chevron" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+<symbol id="camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4q1 0 1 1v11q0 1-1 1H3q-1 0-1-1V8q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></symbol>
+<symbol id="display" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4"/></symbol>
+<symbol id="rideIcon" viewBox="0 0 24 24"><path d="M3 16v-6l3-6h12l3 6v6H3zm0-6h18M6 17v2m12-2v2M6 13h2m8 0h2"/></symbol>
+<symbol id="moneyIcon" viewBox="0 0 24 24"><path d="M17 7c-2-3-10-3-10 1s10 3 10 8-8 4-11 1m6-15v20"/></symbol>
+<symbol id="scooterIcon" viewBox="0 0 24 24"><circle cx="5" cy="17" r="3"/><circle cx="19" cy="17" r="3"/><path d="M5 17h8l5-7m1 7L16 4h-4"/></symbol>
+<symbol id="estateIcon" viewBox="0 0 24 24"><path d="M2 11l10-8 10 8m-17-2v11h5v-6h4v6h5V9"/></symbol>
+<symbol id="chat" viewBox="0 0 64 64"><path fill="white" fill-rule="evenodd" stroke="none" d="M32 9a23 23 0 0 1 11 43l-9 6v-4h-2a23 23 0 0 1 0-45M21 27a4 4 0 1 0 0 8 4 4 0 1 0 0-8m11 0a4 4 0 1 0 0 8 4 4 0 1 0 0-8m11 0a4 4 0 1 0 0 8 4 4 0 1 0 0-8"/></symbol>
+<symbol id="phoneIcon" viewBox="0 0 64 64"><g transform="rotate(10 32 32)"><path fill="currentColor" stroke="none" d="M16 12q-10 9 4 27t25 14l5-4-9-11-6 4Q26 36 23 27l5-5Z"/><path d="m19 10 11 11m14 15 9 11" stroke-width="2.8"/></g></symbol>
+<symbol id="camIcon" viewBox="0 0 64 64"><path fill="white" fill-rule="evenodd" stroke="none" d="M12 20q0-2 2-2h10l4-5h12l4 5h6q3 0 3 3v27q0 3-3 3H14q-3 0-3-3ZM33 24a11 11 0 1 0 .1 22A11 11 0 0 0 33 24m0 3a8 8 0 1 1-.1 16A8 8 0 0 1 33 27M13 13h8v3h-8z"/></symbol>
+<linearGradient id="topBar"><stop stop-color="#621b8e"/><stop offset="1" stop-color="#ff94b7"/></linearGradient>
+<linearGradient id="midBar"><stop stop-color="#513fc3"/><stop offset="1" stop-color="#32d9ff"/></linearGradient>
+<linearGradient id="lowBar"><stop stop-color="#2c1a8b"/><stop offset="1" stop-color="#cf8cff"/></linearGradient>
+<symbol id="feedIcon" viewBox="0 0 64 64"><g stroke="none"><rect x="-5" y="13" width="47" height="10" rx="5" fill="url(#topBar)"/><rect x="-4" y="27" width="61" height="10" rx="5" fill="url(#midBar)"/><rect x="-6" y="41" width="53" height="10" rx="5" fill="url(#lowBar)"/><g fill="#fff" opacity=".27"><circle cx="37" cy="18" r="4.3"/><circle cx="52" cy="32" r="4.3"/><circle cx="42" cy="46" r="4.3"/></g></g></symbol>
+<path id="blade" d="M32 12q6 0 10 3L31 28l-5-15Z"/>
+<symbol id="albumIcon" viewBox="0 0 64 64"><g stroke="none"><use href="#blade" fill="#54bd93"/><use href="#blade" transform="rotate(51.43 32 32)" fill="#54bade"/><use href="#blade" transform="rotate(102.86 32 32)" fill="#9389cb"/><use href="#blade" transform="rotate(154.29 32 32)" fill="#eda35e"/><use href="#blade" transform="rotate(205.72 32 32)" fill="#f35d59"/><use href="#blade" transform="rotate(257.15 32 32)" fill="#efc03c"/><use href="#blade" transform="rotate(308.58 32 32)" fill="#94ab5e"/></g></symbol>
+<symbol id="heartIcon" viewBox="0 0 64 64"><path d="M16 19q0-5 5-5h24q5 0 5 5v25q0 5-5 5H20l-5 3 1-9Z" stroke-width="5"/><path d="M32 41 22 31q-4-11 5-10 3 0 5 4 3-4 6-4 10 2 4 11Z" fill="white" stroke="none"/></symbol>
+<symbol id="pressIcon" viewBox="0 0 64 64"><g transform="rotate(-8 32 32)" stroke-width="3.5"><path d="M12 22h7v-7h32v35H16q-4 0-4-4Zm7 0v24m7-24h18M36 29h8m-8 6h8m-18 7h18"/><path fill="white" d="M26 29h4v6h-4z"/></g></symbol>
+<symbol id="weatherIcon" viewBox="0 0 64 64"><circle cx="22" cy="24" r="9" stroke="none" fill="#ffda79"/><path stroke="#ffedb3" d="M22 10V7m-9 7-2-2m-1 12H7m24-10 2-2m1 12h3M13 34l-2 2"/><path fill="white" stroke="none" d="M17 49a10 10 0 0 1 1-20q4-6 11-2a12 12 0 0 1 23 5q12 11 0 17Z"/></symbol>
+<ellipse id="petal" cx="32" cy="18.2" rx="4.6" ry="10.8"/>
+<symbol id="reminderIcon" viewBox="0 0 64 64"><g fill="white" stroke="none"><use href="#petal"/><use href="#petal" transform="rotate(60 32 32)"/><use href="#petal" transform="rotate(120 32 32)"/><use href="#petal" transform="rotate(180 32 32)"/><use href="#petal" transform="rotate(240 32 32)"/><use href="#petal" transform="rotate(300 32 32)"/></g></symbol>
+<symbol id="gameGear" viewBox="0 0 64 64"><path fill="white" stroke="none" fill-rule="evenodd" d="m29 10 6 0 2 6 4 2 6-3 4 5-3 6 1 3 6 2v6l-7 1-1 4 2 6-5 4-5-4-4 2-2 6h-6l-1-7-4-2-6 3-4-5 4-6-2-4-6-2v-6l7-1 2-4-2-6 5-3 5 4 4-2Zm3 12a10 10 0 1 0 .1 20A10 10 0 0 0 32 22"/></symbol>
+<symbol id="padIcon" viewBox="0 0 24 24"><path d="M8 3h8v5h5v8h-5v5H8v-5H3V8h5Z"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="backIcon" viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2"/></symbol>
+</defs></svg>
+<main>
+<aside id="callBanner" role="status" hidden><span id="callText"></span><button data-cmd="answer" id="answerCall">Answer</button></aside>
+<header><strong>Vice Phone</strong><time id="clock">--:--</time><span id="status" role="status">Connecting</span></header>
+<section id="home">
+<nav>
+<div class="widget glass">
+ <button class="destination" data-page="navigate" aria-label="Open navigation">
+ <span><span class="arrow"><svg id="mini"><use href="#nav"/></svg></span><b id="target">Navigate</b></span>
+ <small id="distance">No waypoint</small>
+ </button>
+ <button class="widgetSpeed" data-page="drive" aria-label="Drive">
+ <span><svg><use href="#dash"/></svg><b>Drive</b></span>
+ <small><span id="velocity">—</span> <span class="unit">km/h</span></small>
+ </button>
+</div>
+<div class="quick">
+ <button data-page="remote"><svg><use href="#padIcon"/></svg>Controls</button>
+ <button data-page="settings"><svg><use href="#gear"/></svg>Options</button>
+</div>
+</nav>
+<div id="reminderGroup"><button id="reminderBar" class="glass" aria-label="Open Reminders">
+ <span class="icon waink"><svg aria-hidden="true"><use href="#reminderIcon"/></svg></span>
+ <b>Reminders</b><kbd>R</kbd>
+</button>
+<button id="reminderRead" hidden>Read</button></div>
+<div id="apps" role="group" aria-label="In-game phone apps"></div>
+<div class="spacer"></div>
+<div id="picker"><span id="appName" role="status">WhatUp</span>
+ <div id="matching">
+  <small id="syncHint" role="status"></small>
+  <button id="match" aria-pressed="false">Match PC</button>
+ </div></div>
+<div class="toolbar glass">
+ <button data-cmd="back"><svg><use href="#backIcon"/></svg>Back</button>
+ <button id="openPhone"><svg><use href="#display"/></svg>Open phone</button>
+ <button id="shortcutCancel" hidden>Cancel</button>
+ <button data-cmd="answer" aria-label="Answer call"><svg><use href="#handset"/></svg>Answer</button>
+</div>
+</section>
+<section class="page" id="remote" hidden>
+<div id="buttons">
+<div class="appTitle"><h1 id="currentApp">Controls</h1><span id="context"></span></div>
+<button id="lensOpen" hidden aria-expanded="false"><svg><use href="#camera"/></svg> Touch camera <small>Open</small></button>
+<div id="touchCamera" class="glass card" hidden>
+ <div id="aim" role="group" aria-label="Drag to point the camera"><span>Drag to aim</span></div>
+ <div class="pair"><button id="zoomOut">− Zoom</button><button data-cmd="photo" aria-label="Take photo"><svg><use href="#camera"/></svg></button><button id="zoomIn">+ Zoom</button></div>
+ <p>Open Camera in the game and use your PC screen to frame the shot. Hold to zoom.</p>
+</div>
+<div class="glass card">
+ <h2 id="phoneState">Waiting for game</h2>
+ <button class="primary" data-cmd="open">Open in game</button>
+ <div id="tabBar" role="group" aria-label="App tabs" hidden>
+  <button data-cmd="tabLeft" aria-label="Previous tab"><svg><use href="#chevron"/></svg></button>
+  <span>Tabs</span>
+  <button data-cmd="tabRight" aria-label="Next tab"><svg><use href="#chevron"/></svg></button>
+ </div>
+ <div id="padArea">
+ <div class="pad">
+ <button data-cmd="up" aria-label="Up"><svg><use href="#chevron"/></svg></button>
+ <button data-cmd="left" aria-label="Left"><svg><use href="#chevron"/></svg></button>
+ <button data-cmd="select" aria-label="OK"><span>OK</span><small>Enter</small></button>
+ <button data-cmd="right" aria-label="Right"><svg><use href="#chevron"/></svg></button>
+ <button data-cmd="down" aria-label="Down"><svg><use href="#chevron"/></svg></button>
+ </div>
+ </div>
+ <div id="menuActions" class="pair" hidden>
+  <button data-cmd="options">Options <kbd>R</kbd></button>
+  <button data-cmd="extra">Extra <kbd>Y</kbd></button>
+ </div>
+ <div class="pair" id="padActions">
+  <button data-cmd="back"><svg><use href="#backIcon"/></svg>Back</button>
+  <button id="padPhoto" class="shutter" data-cmd="photo"><svg><use href="#camera"/></svg>Shutter</button>
+  <button id="padReply" data-cmd="respond" hidden>Respond</button>
+ </div>
+  <button id="alreadyHome" hidden>Match PC grid</button>
+ <p id="help">Swipe to move through the phone in the game. Tap OK to select.</p>
+</div>
+<div id="prompts" class="dock glass" role="group" aria-label="Game prompts">
+ <button data-cmd="answer" class="wide answer"><svg><use href="#handset"/></svg>Answer call</button>
+ <small id="promptHelp">For an in-game notification</small>
+ <div class="pair"><button data-cmd="decline"><svg><use href="#close"/></svg>Decline</button>
+ <button data-cmd="accept"><svg><use href="#check"/></svg>Accept alert</button></div>
+</div>
+</div>
+</section>
+<section class="page" id="navigate" hidden>
+<h1>Navigate</h1>
+<div class="glass card">
+ <h2 id="destination">No waypoint</h2>
+ <canvas width="640" height="640" aria-label="North-up position, trail and waypoint"></canvas>
+ <p id="bearing">Set a waypoint on the in-game map.</p>
+ <div class="split"><span>Position</span><b id="position">—</b></div>
+ <div class="split"><span>Heading</span><b id="heading">—</b></div>
+</div>
+</section>
+<section class="page" id="drive" hidden>
+<h1>Drive</h1>
+<div class="glass card">
+ <div class="speed"><b id="speed">—</b><span class="unit">km/h</span></div>
+ <h2 id="travel">Waiting for game</h2>
+ <div class="split"><span>Top speed</span><b id="peak">—</b></div>
+ <div class="split"><span>Distance</span><b id="trip">—</b></div>
+ <div class="split"><span>Waypoint</span><b id="driveTarget">—</b></div>
+ <button id="reset" class="wide">Reset trip</button>
+ <p>Measured on this phone while connected. Large jumps are skipped.</p>
+</div>
+</section>
+<section class="page" id="settings" hidden>
+<h1>Options</h1>
+<div class="glass card">
+ <h2>Universal</h2>
+ <label class="split" for="updateChannel">Updates
+  <select id="updateChannel"><option value="release">Release</option><option value="dev">Dev</option><option value="off">Off</option></select>
+ </label>
+ <p>Web version <b id="webVersion">0.4.6-dev.1</b> · GitHub</p>
+ <p id="updateState" role="status"></p>
+ <button id="checkUpdate" class="wide">Check now</button>
+ <button id="reloadUpdate" hidden class="wide">Reload updated interface</button>
+ <p>Release follows stable builds. Dev also includes prereleases. Verified web updates apply next time you open the page.</p>
+ <p>For a Home Screen icon, add this page from the browser menu. On iPhone, use Share in Safari. Open the shortcut to pair.</p>
+ <p id="savedHint"></p>
+ <details id="layout"><summary>Game app layout</summary>
+  <p id="layoutHelp">Match the order on your PC. Choose the controls for each position.</p>
+  <label class="split" id="syncSetting" for="syncGrid" hidden>Use live selection<input id="syncGrid" type="checkbox" checked></label>
+  <div id="editSlots"></div>
+  <div class="pair"><button id="addApp">Add app</button><button id="defaults">Reset layout</button></div>
+  <label class="split" for="remember">Keep selection after closing<input id="remember" type="checkbox"></label>
+  <p id="manualHelp">Off starts from the first icon each time. If the white rings differ, tap Match PC on the launcher and tap the icon highlighted in the game.</p>
+ </details>
+ <h2>Distance and speed</h2>
+ <div class="pair"><button id="metric">Metric</button><button id="imperial">Imperial</button></div>
+ <label class="split" for="lock">Allow phone controls<input id="lock" type="checkbox"></label>
+ <p id="permission"></p>
+ <div class="split"><span>Game input</span><b id="focus">—</b></div>
+ <div class="split"><span>Phone HUD</span><b id="hud">—</b></div>
+ <div class="split"><span>Phone feedback</span><b id="feedback">—</b></div>
+ <p>Alt + Home switches the bridge off or on. Alt + Shift + Home on the PC revokes access. Use only on trusted Wi-Fi. HTTP leaves traffic unencrypted.</p>
+ <button id="disconnect" class="wide">Forget this browser</button>
+
+</div>
+</section>
+<footer hidden><button data-page="home"><span></span>Apps</button></footer>
+<div id="toast" role="status" hidden></div>
+<div id="message" class="glass" hidden>
+ <img src="/icon.png" alt="" width="68" height="68">
+ <div class="edition">VICE PHONE &nbsp; / &nbsp; UNIVERSAL</div>
+ <h2 id="reason"></h2><p id="detail" role="status"></p>
+ <div id="pairing" hidden>
+  <input id="code" type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="00000000" aria-label="Eight-digit game code">
+  <label for="saveBrowser"><input type="checkbox" id="saveBrowser" checked>Remember this browser</label>
+  <button class="primary" id="pairNow" disabled>Connect</button>
+  <details id="install"><summary>Add to Home Screen</summary>
+   <p>In Safari, tap Share, then Add to Home Screen. In other browsers, use the menu to add a shortcut. Open that icon before entering the code.</p>
+  </details>
+  <p class="privacy">Use trusted Wi-Fi only. HTTP traffic is unencrypted.</p>
+ </div>
+ <button id="retry" hidden>Reconnect</button>
+ <button id="newCode" hidden>Enter a new code</button>
+</div>
+</main></body></html>

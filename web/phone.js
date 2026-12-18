@@ -91,6 +91,7 @@ function map(pos,heading,wp,range){
   c.lineTo(0,10);c.lineTo(-18,18);c.closePath();c.fillStyle='#e6feff';c.fill();c.strokeStyle='#35355d';c.stroke();
 }
 function can(cmd) {
+  if(state.uiBusy&&!['answer','decline'].includes(cmd))return false;
   if(!state.live||!state.controls||blocked||!state.focus||!finite(state.pos))return false;
   if(['tabLeft','tabRight','extra','options'].includes(cmd)&&!state.menuControls)return false;
   if(cmd==='open')return state.phone===false;
@@ -283,7 +284,11 @@ function stopLaunch(reason){
 $('shortcutCancel').onclick=()=>stopLaunch('Shortcut cancelled');
 $('openPhone').onclick=()=>manualInput(state.phone?'select':'open');
 $('reminderBar').onclick=()=>launch(null);
-function launch(i){
+function launch(i,controlsOnly=false){
+  if(!controlsOnly&&i!==null&&slots[i]?.type==='chat'&&window.ViceAndroid?.inbox?.()){
+    // The local reader can open even while game controls are locked.
+    if(!can(state.phone?'select':'open')||unknown||matching)return;
+  }
   if(route||request!=null||matching||returning)return;
   if(state.phone==null||!can(state.phone?'select':'open')){
     toast(!state.live?'Waiting for game':blocked||!state.controls?'Controls unavailable':!state.focus?'Focus the game on your PC':'Phone status unavailable');return;
@@ -308,6 +313,7 @@ function nextMove(here,goal){
 function advance(){
   if(!route)return;
   const now=performance.now();
+  if(state.uiBusy&&state.live&&now-route.begin<=10000)return;
   if(!can('accept')||state.call==='ringing'||state.phone==null||document.hidden||page!=='home'||now-route.begin>10000){
     stopLaunch('Shortcut stopped. Check the game.');return;
   }
@@ -402,8 +408,10 @@ function manualInput(cmd){
   if(cmd==='back')matching=false;
   command(cmd);
 }
+$('lensOpen').onclick=()=>window.ViceAndroid?.lens?.();
 function buildPanel(){
   text('currentApp',panel?.name||'Controls');
+  $('lensOpen').hidden=!window.ViceAndroid?.lens||!!panel&&panel.type!=='camera';
   $('padPhoto').hidden=!!panel&&panel.type!=='camera';
   $('padReply').hidden=panel?.type!=='chat';
   $('alreadyHome').hidden=!panel;
@@ -426,7 +434,7 @@ function update(){
   $('syncSetting').hidden=!s.gridAvailable&&!keys;
   $('remember').parentElement.hidden=$('manualHelp').hidden=liveMode();
   text('feedback',!s.live?'—':liveFocus?'Live selection':liveMode()?'Waiting for grid':
-    s.call!=null?'VISE calls':s.viseHome!=null?'VISE home':'Manual selection');
+    s.uiWatch?'Phone connected':s.call!=null?'VISE calls':s.viseHome!=null?'VISE home':'Manual selection');
   const hour=Number(s.time?.slice(0,2));
   text('clock',s.time?(hour%12||12)+s.time.slice(2)+(hour>=12?' pm':' am'):'--:--');text('context',s.live?moving:'Waiting for game');
   text('target',wp?'Waypoint':'Navigate');text('distance',label);
@@ -587,6 +595,22 @@ document.addEventListener('visibilitychange',()=>{
 show(history.state?.page||'home');
 if(window.ViceAndroid){
   window.vpUpdate=receive;
+  window.vpNotes=n=>{
+    $('reminderRead').hidden=n<0;
+    text('reminderRead',n>0?'Read · '+n:'Read');
+  };
+  $('reminderRead').onclick=()=>ViceAndroid.reminders?.();
+  window.vpReminderControls=()=>{if(page==='home'&&!route)launch(null)};
+  window.vpChatControls=()=>{
+    if(panel?.type==='chat'||route)return;
+    const i=slots.findIndex(s=>s.type==='chat');
+    if(i>=0&&page==='home'&&!unknown&&can(state.phone?'select':'open'))launch(i,true);
+    else if(!panel)navigate('remote');
+  };
+  window.vpExitChat=()=>{
+    if(route?.target?.type==='chat')stopLaunch();
+    if(panel?.type==='chat')returnApps();
+  };
   window.vpBack=()=>{
     if(panel){returnApps();return true}
     if(page==='home')return false;
@@ -623,4 +647,9 @@ if(window.ViceAndroid){
     message('Continue in Vice Phone','Tap Connect in the Android app. If it is not installed, reconnect in this browser.',true);
     location.href='intent://pair/#Intent;scheme=vicephone;package=local.vicephone.companion;S.session='+encodeURIComponent(link)+';end';
   };
+}
+
+if(typeof window.ViceAndroid?.updates==='function'){
+  $('githubUpdates').hidden=false;
+  $('githubUpdates').onclick=()=>ViceAndroid.updates();
 }

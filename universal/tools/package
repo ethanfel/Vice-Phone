@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${VICEHOOK_DLL:?Set VICEHOOK_DLL to the standalone ViceHook 0.13.0 DLL}"
+test "$(sha256sum "$VICEHOOK_DLL" | cut -d' ' -f1)" = 4bfb5c67614bfe3fec5e1b5da1c352cfd3c5c7eded48dd2e4204508f92c68402
+mkdir -p dist
+version=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' Cargo.toml)
+file="$PWD/dist/VicePhone-$version-universal.zip"
+stage=$(mktemp -d "$PWD/target/dist.XXXXXXXX")
+mkdir -p "$stage"/{mods/VicePhone,dependency,source}
+cp target/package/mods/VicePhone.asi "$stage/mods/"
+cp target/package/mods/VicePhone/Bridge.exe VicePhone.ini "$stage/mods/VicePhone/"
+cp "$VICEHOOK_DLL" "$stage/dependency/ViceHook.dll"
+cp LICENSES/ViceHook.txt "$stage/dependency/LICENSE"
+cp LICENSES/ViceHook-NOTICE.md "$stage/dependency/NOTICE.md"
+cp -r LICENSE LICENSES NOTICE.md README.md "$stage/"
+cp -r Cargo.lock Cargo.toml src third_party web tests tools rust-toolchain.toml VicePhone.ini LICENSE LICENSES NOTICE.md README.md "$stage/source/"
+cd "$stage"
+find . -type f \( -name '*.key' -o -name '*.log' -o -name '*.apk' -o -name 'Pair.html' -o -name '*.pyc' -o -name 'WhatUp.*json' \) -print | grep . && exit 1
+zip -q -X -r ../"$(basename "$stage")".zip .
+mv ../"$(basename "$stage")".zip "$file"
+cd "$(dirname "$file")"
+items=("$(basename "$file")")
+if [[ -f "VicePhone-$version-universal.web" ]]; then items+=("VicePhone-$version-universal.web"); fi
+sha256sum "${items[@]}" >SHA256SUMS

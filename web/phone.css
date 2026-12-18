@@ -166,3 +166,13 @@ summary{cursor:pointer;font-size:1.04rem;font-weight:600;padding:6px 0}
 .slot button{font-size:1.22rem}
 @media(max-height:700px){#apps{margin-top:12px;row-gap:4px}.shortcut{aspect-ratio:1.25}#picker{padding:10px 0}.quick{margin-top:8px}#syncHint{margin-top:6px}.widget{margin-top:12px}.toolbar{padding:4px}.toolbar button{min-height:40px}}
 @media(max-width:350px){.widget b{font-size:16px}.widget svg{width:16px}.toolbar button{font-size:12px}.toolbar svg{width:14px}.widget .widgetSpeed{padding-left:4%}}
+
+#reminderGroup{display:flex;align-items:stretch;gap:7px;margin-top:clamp(10px,2.4dvh,22px)}
+#reminderGroup #reminderBar{margin-top:0;min-width:0;flex:1}
+#reminderRead{font-size:14px;font-weight:650;color:white;background:#2e3455cc;border-radius:19px;border:1px solid #fff4;padding:0 14px}
+#reminderRead[hidden]{display:none}
+@media(max-width:390px){#reminderGroup #reminderBar{font-size:16px;gap:6px;padding:10px 8px}#reminderRead{padding:0 9px}}
+
+#lensOpen:not([hidden]){display:flex;align-items:center;width:100%;margin-bottom:12px;padding:13px 15px;gap:8px;color:#0d3543;background:#98f1df;border-radius:20px;font-size:17px;font-weight:700}
+#lensOpen svg{width:24px;height:24px;fill:currentColor}
+#lensOpen small{font-size:13px;margin-left:auto;font-weight:500}

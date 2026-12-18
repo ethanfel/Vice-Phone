@@ -103,6 +103,9 @@ VH_API uint64_t *nativeCall() {
     case 0x3D4E6E6637D30DF7ull:
         ret[0] = 18;
         break;
+    case 0x6DEF2C9A2589560Cull:
+        ret[0] = GetFileAttributesW(L"alternate")!=INVALID_FILE_ATTRIBUTES ? 0x6B13B6B43F959856ull : 0xFBF1DAE41545B75Dull;
+        break;
     case 0x47DC2440B1E9DDCEull:
         ret[0] = 42;
         break;
@@ -209,7 +212,40 @@ VH_API uint64_t *nativeCall() {
     }
     return ret;
 }
+static whatup::Slot *testSlots;
+static void fakePhone(){
+    using namespace whatup;
+    const auto addr=reinterpret_cast<Addr>(base);
+    auto heap=addr+0x04000000;
+    auto table=addr+0x03000000;
+    auto array=heap+0x480000;
+    auto klass=table+0x200;
+    auto slot=table+0x400;
+    auto write=[](Addr at,auto val){std::memcpy(reinterpret_cast<void*>(at),&val,sizeof(val));};
+    write(addr+profile::heap_base,heap);
+    write(addr+profile::tables,table);
+    write(table,Tables{7,Count});
+    write(heap+0x200000-8,Owner{klass,7,0,array});
+    write(klass+16,OwnerClass);
+    write(slot+16,SlotClass);
+    write(array,Header{addr+profile::array_type,Count,Count,sizeof(whatup::Slot),0,slot});
+    testSlots=reinterpret_cast<whatup::Slot*>(array+sizeof(Header));
+    for(unsigned i=10;i<24;i++)testSlots[20+i]={i,1};
+    testSlots[100]={1,1};
+}
 VH_API void scriptWait(DWORD) {
+    if (GetFileAttributesW(L"mine")!=INVALID_FILE_ATTRIBUTES && DeleteFileW(L"mine"))
+        testSlots[104]={5,1};
+    if (GetFileAttributesW(L"add")!=INVALID_FILE_ATTRIBUTES && DeleteFileW(L"add"))
+        testSlots[101]={2,1};
+    if (GetFileAttributesW(L"read")!=INVALID_FILE_ATTRIBUTES && DeleteFileW(L"read"))
+        testSlots[101].status=2;
+    if (GetFileAttributesW(L"rollback")!=INVALID_FILE_ATTRIBUTES && DeleteFileW(L"rollback"))
+        testSlots[101]={};
+    if (GetFileAttributesW(L"more")!=INVALID_FILE_ATTRIBUTES && DeleteFileW(L"more")){
+        testSlots[102]={3,1};testSlots[103]={4,1};
+    }
+
     if (!frame++ && !cells)
         keys(VK_HOME, 1, 0, FALSE, TRUE, FALSE, FALSE);
     if (GetFileAttributesW(L"ring") != INVALID_FILE_ATTRIBUTES && DeleteFileW(L"ring")) {
@@ -240,7 +276,7 @@ VH_API void scriptWait(DWORD) {
         fclose(file);
         done = true;
     }
-    if (frame > 4 && (!cells || GetFileAttributesW(L"stop") != INVALID_FILE_ATTRIBUTES || frame > 7500)) {
+    if (frame > 4 && (!cells || GetFileAttributesW(L"stop") != INVALID_FILE_ATTRIBUTES || frame > 13500)) {
         closeLink();
         if (mockPrompts) DeleteFileW(L"truekeys.log");
         line("test host exited");
@@ -249,7 +285,7 @@ VH_API void scriptWait(DWORD) {
     Sleep(20);
 }
 int main() {
-    base = (unsigned char *)VirtualAlloc(nullptr, 0xa000000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    base = (unsigned char *)VirtualAlloc(nullptr, 0xc000000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     *(uintptr_t *)(base + 0x999abd8) = (uintptr_t)mgr;
     *(uintptr_t *)(mgr + 32) = (uintptr_t)record;
     *(uint16_t *)(mgr + 40) = 1;
@@ -273,6 +309,7 @@ int main() {
     if (menuSystems()) return 4;
     mockMenu(false);
     image = 0;
+    fakePhone();
     DllMain(nullptr, DLL_PROCESS_ATTACH, nullptr);
     run();
     return 1;

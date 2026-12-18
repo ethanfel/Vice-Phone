@@ -76,7 +76,7 @@ final class Trust {
     ByteString encrypt(String s)throws GeneralSecurityException{
         return ByteString.of(crypt(Cipher.ENCRYPT_MODE,up,sent++,s.getBytes(StandardCharsets.UTF_8)));
     }
-    String decrypt(ByteString b)throws GeneralSecurityException{
-        return new String(crypt(Cipher.DECRYPT_MODE,down,received++,b.toByteArray()),StandardCharsets.UTF_8);
+    byte[] decryptBytes(ByteString b)throws GeneralSecurityException{
+        return crypt(Cipher.DECRYPT_MODE,down,received++,b.toByteArray());
     }
 }

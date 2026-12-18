@@ -9,6 +9,12 @@ x86_64-w64-mingw32-g++ -std=c++20 -Wall -Wextra -Werror -Wno-class-memaccess -Os
     -I"$sdk/inc" -Ithird_party/vise src/plugin.cpp "$sdk/lib/ViceHook.lib" -o "$out/VicePhone.asi"
 export CARGO_ENCODED_RUSTFLAGS
 CARGO_ENCODED_RUSTFLAGS=$(printf '%s\037%s\037%s\037%s' '-Ctarget-feature=+crt-static' '-Clink-arg=/ignore:4099' "--remap-path-prefix=$HOME=/builder" "--remap-path-prefix=$PWD=/source")
-cargo xwin build --release --locked --target x86_64-pc-windows-msvc
+if [[ -n ${XWIN_SDK:-} ]]; then
+    export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link
+    CARGO_ENCODED_RUSTFLAGS+=$(printf '\037%s' "-Lnative=$XWIN_SDK/crt/lib/x86_64" "-Lnative=$XWIN_SDK/sdk/lib/um/x86_64" "-Lnative=$XWIN_SDK/sdk/lib/ucrt/x86_64")
+    cargo build --release --locked --target x86_64-pc-windows-msvc
+else
+    cargo xwin build --release --locked --target x86_64-pc-windows-msvc
+fi
 install -m 755 target/x86_64-pc-windows-msvc/release/vice-phone.exe "$out/VicePhone/Bridge.exe"
 install -m 644 VicePhone.ini "$out/VicePhone/"

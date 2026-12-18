@@ -14,8 +14,47 @@ import java.nio.charset.StandardCharsets;
 import org.json.JSONObject;
 
 public final class Home extends Activity {
+    private Updates updates;
     private static final String LAN="android.permission.ACCESS_LOCAL_NETWORK", NOTIFY="android.permission.POST_NOTIFICATIONS";
+    static final String READ_WHATUP="local.vicephone.companion.READ_WHATUP";
     private WebView screen;
+    private FrameLayout stack;
+    private WhatUpReader reader;
+    private void closeLens(){
+        if(shown!=null&&shown.lens!=null)shown.lens.close();
+    }
+    private String pendingThread,pendingOwner;
+    private void chatChrome(boolean open){
+        if(stack!=null)stack.setBackgroundColor(open?WhatUpArt.PAPER:dark);
+        if(screen!=null)screen.setImportantForAccessibility(open?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        View decor=getWindow().getDecorView();
+        int flags=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int now=decor.getSystemUiVisibility();
+        decor.setSystemUiVisibility(open?now|flags:now&~flags);
+        if(Build.VERSION.SDK_INT<35){
+            getWindow().setStatusBarColor(open?WhatUpArt.PAPER:dark);
+            getWindow().setNavigationBarColor(open?WhatUpArt.PAPER:dark);
+        }
+    }
+    private void dismissReader(boolean controls){
+        if(reader==null)return;
+        boolean notes=reader.showingReminders();
+        stack.removeView(reader);reader=null;chatChrome(false);
+        if(notes){
+            if(controls&&screen!=null)screen.evaluateJavascript("window.vpReminderControls?.()",null);
+            return;
+        }
+        if(screen!=null)screen.evaluateJavascript(controls?"window.vpChatControls?.()":"window.vpExitChat?.()",null);
+    }
+    private void readMessages(String thread){
+        if(screen==null||stack==null||Link.active==null)return;
+        if(reader==null){
+            reader=new WhatUpReader(this,()->dismissReader(false),()->dismissReader(true));
+            stack.addView(reader,new FrameLayout.LayoutParams(-1,-1));chatChrome(true);
+        }
+        reader.open(Link.active.inbox,thread);
+    }
+    private int lastNotes=-2;
     private String pending;
     private EditText input;
     private Scanner scanner;
@@ -39,6 +78,7 @@ public final class Home extends Activity {
     final Handler handler=new Handler(Looper.getMainLooper());
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
+        updates=new Updates(this);
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::back);
         handle(getIntent());
@@ -48,8 +88,8 @@ public final class Home extends Activity {
         super.onStart();
         registerReceiver(sleepReceiver,new IntentFilter(Intent.ACTION_SCREEN_OFF));
     }
-    @Override public void onResume(){super.onResume();running=true;handler.post(pump);}
-    @Override public void onPause(){running=false;handler.removeCallbacks(pump);
+    @Override public void onResume(){super.onResume();updates.resume();running=true;handler.post(pump);}
+    @Override public void onPause(){updates.pause();closeLens();running=false;handler.removeCallbacks(pump);
         if(scanner!=null)pair(null);
         super.onPause();}
     @Override public void onStop(){
@@ -60,6 +100,8 @@ public final class Home extends Activity {
     @Override public void onDestroy(){clear();super.onDestroy();}
     @Override public void onBackPressed(){back();}
     private void back(){
+        if(shown!=null&&shown.lens!=null){closeLens();return;}
+        if(reader!=null){reader.back();return;}
         if(scanner!=null){pair(null);return;}
         WebView view=screen;
         if(view==null){finish();return;}
@@ -71,7 +113,9 @@ public final class Home extends Activity {
     }
     static int dark=Color.rgb(25,49,74);
     private void clear(){
-        ready=false;
+        closeLens();
+        if(reader!=null)chatChrome(false);
+        ready=false;reader=null;stack=null;
         if(scanner!=null){scanner.close();scanner=null;}
         if(screen!=null){screen.destroy();screen=null;}
     }
@@ -82,6 +126,12 @@ public final class Home extends Activity {
         });
     }
     private void handle(Intent i){
+        if(i!=null&&READ_WHATUP.equals(i.getAction())){
+            String key=i.getStringExtra("thread");
+            pendingThread=key!=null&&key.matches("[0-9a-f]{8}")?key:"";
+            pendingOwner=i.getStringExtra("owner");
+            i.setAction(null);
+        }
         if(Link.active!=null){if(screen==null)dashboard();return;}
         String link=null;
         if(i!=null && Intent.ACTION_VIEW.equals(i.getAction())&&i.getData()!=null&&"pair".equals(i.getData().getHost())){
@@ -145,6 +195,7 @@ public final class Home extends Activity {
         }
         label("The app stays connected for game alerts until you disconnect. Camera images stay on your phone.",15,l)
             .setTextColor(Color.rgb(190,208,225));
+        button("GitHub updates",l,updates::show);
         setContentView(root);
     }
     private void permissions(boolean scan){
@@ -197,7 +248,7 @@ public final class Home extends Activity {
     private void dashboard(){
         clear();
         FrameLayout root=new FrameLayout(this);root.setBackgroundColor(dark);insets(root);
-        screen=new WebView(this);root.addView(screen);setContentView(root);
+        stack=root;screen=new WebView(this);root.addView(screen);setContentView(root);
         screen.setBackgroundColor(dark);
         WebSettings settings=screen.getSettings();
         settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setBlockNetworkLoads(true);
@@ -211,10 +262,35 @@ public final class Home extends Activity {
                 android.util.Base64.encodeToString(read("dusk.svg").getBytes(StandardCharsets.UTF_8),android.util.Base64.NO_WRAP));
             String html=read("index.html").replace("<link rel=\"stylesheet\" href=\"/phone.css\">","<style>"+css+"</style>")
                 .replace("<script defer src=\"/phone.js\"></script>","").replace("</body>","<script>"+read("phone.js")+"</script></body>");
-            screen.loadDataWithBaseURL("https://vicephone.invalid/",html,"text/html","UTF-8",null);
+            lastNotes=-2;screen.loadDataWithBaseURL("https://vicephone.invalid/",html,"text/html","UTF-8",null);
         }catch(IOException e){Link.lastError="Missing dashboard assets";pair(null);}
     }
     public final class Controls {
+        @JavascriptInterface public void updates(){handler.post(updates::show);}
+        @JavascriptInterface public void lens(){
+            handler.post(()->{
+                if(!running||stack==null||reader!=null||shown==null||shown.lens!=null||asleep())return;
+                if(!shown.lensReady()){
+                    Toast.makeText(Home.this,controlsLocked?"Enable controls in Options":"Waiting for the camera bridge",Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                screen.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                stack.addView(new Viewfinder(Home.this,shown,this::exitLens),new FrameLayout.LayoutParams(-1,-1));
+            });
+        }
+        private void exitLens(){closeLens();}
+        @JavascriptInterface public void reminders(){
+            handler.post(()->{
+                Link link=Link.active;
+                if(link!=null&&link.inbox.offered)readMessages(WhatUpReader.NOTES);
+            });
+        }
+        @JavascriptInterface public boolean inbox(){
+            Link link=Link.active;
+            if(link==null||!link.inbox.offered)return false;
+            handler.post(()->{if(Link.active==link)readMessages("");});
+            return true;
+        }
         @JavascriptInterface public void lock(boolean locked){handler.post(()->{
             controlsLocked=locked;
             Link l=Link.active;if(l!=null)l.lock(locked);
@@ -262,6 +338,16 @@ public final class Home extends Activity {
                         link.lock(controlsLocked);
                         link.sync.configure(followLock,followApps);
                         link.sync.enter(SystemClock.elapsedRealtime());
+                    }
+                    if(pendingThread!=null&&link.inbox.offered){
+                        readMessages(link.inbox.owner.isEmpty()||link.inbox.owner.equals(pendingOwner)?pendingThread:"");
+                        pendingThread=pendingOwner=null;
+                    }
+                    if(reader!=null)reader.refresh(link.inbox);
+                    int notes=link.inbox.reminders==null?-1:link.inbox.reminders.size();
+                    if(ready&&notes!=lastNotes){
+                        lastNotes=notes;
+                        screen.evaluateJavascript("window.vpNotes?.("+notes+")",null);
                     }
                     String reply=link.reply;link.reply=null;
                     if(reply!=null)deliver(reply);

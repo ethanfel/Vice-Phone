@@ -136,9 +136,12 @@ impl Cipher {
         Some(n)
     }
     pub fn seal(&mut self, data: &str) -> Option<Vec<u8>> {
+        self.seal_bytes(data.as_bytes())
+    }
+    pub fn seal_bytes(&mut self,data:&[u8])->Option<Vec<u8>> {
         let n = self.nonce()?;
         self.engine
-            .encrypt(Nonce::from_slice(&n), data.as_bytes())
+            .encrypt(Nonce::from_slice(&n), data)
             .ok()
     }
     pub fn open(&mut self, data: &[u8]) -> Option<String> {

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+sdk=${VICEHOOK_SDK:-third_party/vicehook/SDK}
+out=target/package/mods
+mkdir -p "$out/VicePhone"
+x86_64-w64-mingw32-g++ -std=c++20 -Wall -Wextra -Werror -Wno-class-memaccess -Os -shared -static -s \
+    -I"$sdk/inc" -Ithird_party/vise src/plugin.cpp "$sdk/lib/ViceHook.lib" -o "$out/VicePhone.asi"
+x=${XWIN_SDK:-"$HOME/.cache/xwin"}
+export CC_x86_64_pc_windows_msvc=clang-cl AR_x86_64_pc_windows_msvc=llvm-lib
+export INCLUDE="$x/crt/include;$x/sdk/include/ucrt;$x/sdk/include/um;$x/sdk/include/shared"
+export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link
+export CARGO_ENCODED_RUSTFLAGS
+CARGO_ENCODED_RUSTFLAGS=$(printf '%s\037' '-Ctarget-feature=+crt-static' '-Clink-arg=/ignore:4099' "--remap-path-prefix=$HOME=/builder" "--remap-path-prefix=$PWD=/source" "-Lnative=$x/crt/lib/x86_64" "-Lnative=$x/sdk/lib/um/x86_64")
+CARGO_ENCODED_RUSTFLAGS+="-Lnative=$x/sdk/lib/ucrt/x86_64"
+cargo build --offline -j 4 --release --locked --target x86_64-pc-windows-msvc
+install -m 755 target/x86_64-pc-windows-msvc/release/vice-phone.exe "$out/VicePhone/Bridge.exe"

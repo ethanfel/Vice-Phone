@@ -4,7 +4,7 @@
 
 ## Check the PC installation
 
-Use the folder your launcher reads at startup. If ViceHook is installed, look for the folder containing `ViceHook.dll`. Otherwise check your launcher settings or the [ViceHook installation guide](https://github.com/0x000NULL/vicehook/blob/v0.9.0/README.md#other-layers). If your launcher sets `LARP_MODS_DIR`, use that path.
+Use the folder your launcher reads at startup. If ViceHook is installed, look for the folder containing `ViceHook.dll`. Otherwise check your launcher settings or the [ViceHook installation guide](https://github.com/0x000NULL/vicehook/blob/v0.13.0/README.md#other-layers). If your launcher sets `LARP_MODS_DIR`, use that path.
 
 After copying the files, the folder should look like this.
 
@@ -19,7 +19,7 @@ mods/
 
 The plugin loads the bridge automatically. Launch the game the way you normally do. The supported game build is Series 1.0.2.1 (1794606036). On Proton, make sure your launcher can access the mod folder.
 
-**Updating from 0.4.0 to 0.4.1** only requires installing the new APK over the previous version. To update an older PC installation, close the game and replace `VicePhone.asi` and `VicePhone/Bridge.exe` together. Keep `VicePhone.ini` and `Paired.key`.
+**Updating the PC companion** — To update an older PC installation, close the game and replace `VicePhone.asi` and `VicePhone/Bridge.exe` together. Keep `VicePhone.ini` and `Paired.key`.
 
 **Removing** — Close the game, delete `VicePhone.asi` and the `VicePhone` subfolder, then uninstall the Android app. Other plugins may still need ViceHook.
 
@@ -50,7 +50,7 @@ If you see another app in the game, such as RydeMe or BuckMe, open **Options →
 
 ## Phone controls
 
-In Vice Phone 0.4.1 for Android, **Options → Game phone** has two switches. Both start on.
+In Vice Phone for Android, **Options → Game phone** has two switches. Both start on.
 
 - **Follow lock and unlock** puts the game phone away when you lock Android and opens it when you unlock into Vice Phone. Unlocking into another app has no effect.
 - **Follow app switches** opens the game phone when you bring Vice Phone to the front and puts it away when you leave. Turn this off for lock and unlock only.
@@ -73,18 +73,24 @@ Keep the game focused. Open shortcuts from a closed phone or the in-game app gri
 | Answer | Use while a call is ringing. This may open the phone at other times. |
 | Accept alert / Decline | Respond to an in-game notification. |
 
-**Menu sync** is experimental. Back goes one level at a time in every app. Android keeps the current controls until the game confirms the grid or closes the phone. Compatible TrueKeys builds and the optional [VISE grid preview](vise.md) can provide automatic feedback. You can play without either one. If the game shows its app icons and Android still shows controls, tap **Show apps here** to return without sending another Back. **Match PC grid** also lets you align the selection.
+**Menu sync** is experimental. Back goes one level at a time in every app. Android keeps the current controls until the game confirms the grid or closes the phone. Compatible TrueKeys builds and the optional [VISE integration](vise.md) can provide automatic feedback. You can play without either one. If the game shows its app icons and Android still shows controls, tap **Show apps here** to return without sending another Back. **Match PC grid** also lets you align the selection.
 
-The app estimates the selection. It cannot read the selected icon, app list, unlocks or messages. Change the names, order and control profiles in **Options → Game app layout**. Enable **Keep selection after closing** if the game reopens at your last app. Otherwise shortcuts start from WhatUp.
+Live selection follows supported in-game grids. Without grid feedback, the app estimates the selection. Change the names, order and control profiles in **Options → Game app layout**. Enable **Keep selection after closing** if the game reopens at your last app. Otherwise shortcuts start from WhatUp.
 
 ## Driving and notifications
 
 - **Drive** shows speed, peak speed and trip distance. Choose metric or imperial units in Options.
 - **Navigate** shows your trail and a straight line to the waypoint you set in the game.
-- Android can alert you when the phone opens, a waypoint changes or you come within 35 m of it. Manual phone opens can also trigger an alert. The app cannot reliably detect incoming calls or read message content. Use **Options → Test Android notification** to check your notification settings.
+- Android can alert you when the phone opens, a waypoint changes or you come within 35 m of it. Manual phone opens can also trigger an alert. An outgoing call may also trigger a ring. The optional message reader requires local catalogs. Use **Options → Test Android notification** to check your notification settings.
+
+## Camera
+
+Open Camera in the game and use **Camera → Viewfinder** in the paired Android app. Drag to aim, pinch to zoom and use Shutter. A game prompt can still require confirmation. Android also offers gyro controls on supported devices. Some camera modes need you to put away the in-game phone first.
+
+For optional live preview on Linux, put the two files from the ZIP’s `linux/` directory together. Source `viewfinder.bash` in your Bash game launcher before starting Proton. The helper uses Python 3, PyGObject, Pillow, GStreamer, PipeWire and the desktop screen capture portal. Select only your game window when prompted. The selected window, including any visible overlays, is sent to the paired Android device. The plugin works without this helper.
 
 ## Data and diagnostics
 
-The game shares time, position, waypoint, speed, heading, phone visibility, optional call status, grid IDs, label hashes, selection, enabled flags, unread dots, focus and input receipts over your local network. The Android scanner processes frames locally. No game video or audio is streamed. Set `Controls=0` in the PC configuration for a read-only dashboard. The switch under Android Options affects that device only.
+The companion sends game time, location, speed, heading, waypoint, phone visibility, available grid and call information, and input acknowledgements to your connected phone. The optional Android reader uses local `WhatUp.local.json` and `WhatUp.contacts.json` catalogs beside Bridge.exe. Without those files, use in-game controls to read messages. This release contains no game text catalogs or generator. Reading from the companion does not modify the save.
 
-`ViceHook.log` records phone visibility and control results. A sent input means the game received a command. It may have ignored the action. If TrueKeys is present, the bridge briefly checks new prompt lines after an Open command. Log text stays on the PC. **Alt + End** while paired logs changes in HUD identifiers for 45 seconds. Never share your pairing page or key when reporting bugs.
+Use only a trusted home network. Never share your pairing files, QR codes, private catalogs or saved game. Android pairing resumes over an encrypted channel. Temporary browser sessions and Universal use unencrypted local HTTP. GitHub update checks send requests to GitHub without game data or pairing credentials.

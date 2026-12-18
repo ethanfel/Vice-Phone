@@ -2,9 +2,9 @@
 """Package only redistributable files. All host-specific files stay outside this allowlist."""
 import hashlib,sys,zipfile,tomllib
 from pathlib import Path
-assert len(sys.argv)==2, 'Supply the path to the optional original ViceHook 0.9.0 DLL'
+assert len(sys.argv)==2, 'Supply the path to the optional original ViceHook 0.13.0 DLL'
 host=Path(sys.argv[1])
-assert hashlib.sha256(host.read_bytes()).hexdigest()=='09a195f4ca558cf93ac284f2efb161a5bd6958c11a4fde89c2e689f049151541'
+assert hashlib.sha256(host.read_bytes()).hexdigest()=='4bfb5c67614bfe3fec5e1b5da1c352cfd3c5c7eded48dd2e4204508f92c68402'
 version=tomllib.loads(Path('Cargo.toml').read_text())['package']['version']
 out=Path('dist')/version
 out.mkdir(parents=True,exist_ok=True)
@@ -16,8 +16,11 @@ with zipfile.ZipFile(bundle,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9
     for name in ('VicePhone.asi','VicePhone/VicePhone.ini','VicePhone/Bridge.exe'):
         z.write(Path('target/package/mods')/name,'mods/'+name)
     z.write(host,'dependency/ViceHook.dll')
+    z.write('LICENSES/ViceHook.txt','dependency/LICENSE')
+    z.write('LICENSES/ViceHook-NOTICE.md','dependency/NOTICE.md')
+    for item in ('viewfinder.py','viewfinder.bash'):z.write('tools/'+item,'linux/'+item)
     z.write(apk,'android/'+apk.name)
-    for item in ('.gitignore','.gitattributes','LICENSE','LICENSES/*.txt','LICENSES/ViceHook-NOTICE.md','NOTICE.md','README.md','BUILD.md','docs/cover.html','docs/cover.png','docs/social-preview.jpg','docs/guide.md','docs/vise.md','Cargo.toml','Cargo.lock','rust-toolchain.toml','VicePhone.ini','src/*.rs','src/*.cpp','src/*.hpp','third_party/vise/*','integrations/vise/*.patch','tests/*.cpp','tests/*.java','tests/*.py','tools/build','tools/apk','tools/illustrate','tools/package','tools/notices','android/java/*.java','android/res/drawable/*.xml','android/AndroidManifest.xml','web/*'):
+    for item in ('.gitignore','.gitattributes','LICENSE','LICENSES/*.txt','LICENSES/ViceHook-NOTICE.md','NOTICE.md','README.md','BUILD.md','docs/cover.html','docs/cover.png','docs/social-preview.jpg','docs/guide.md','docs/vise.md','Cargo.toml','Cargo.lock','rust-toolchain.toml','VicePhone.ini','src/*.rs','src/*.cpp','src/*.hpp','third_party/vise/*','tools/viewfinder.*','tests/*.hpp','tests/*.cpp','tests/*.java','tests/*.py','tools/build','tools/apk','tools/illustrate','tools/package','tools/notices','android/java/*.java','android/res/drawable/*.xml','android/AndroidManifest.xml','web/*'):
         for p in sorted(Path('.').glob(item)):
             if p.is_file():z.write(p,'source/'+str(p))
 with zipfile.ZipFile(bundle) as z:

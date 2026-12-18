@@ -8,11 +8,15 @@ use windows_sys::Win32::{
     System::{Memory::*, SystemInformation::GetTickCount, Threading::*},
 };
 
-const N: usize = 1024;
+// Same layout as plugin.cpp. Conversation order follows 5,280 message IDs.
+const LEGACY: usize = 256 + 5280 + 4096;
+const N: usize = LEGACY + 256 * 3;
 type Cells = [AtomicU32; N];
 pub struct Link {
     #[cfg(windows)]
     view: usize,
+    #[cfg(windows)]
+    words: usize,
     #[cfg(windows)]
     owner: usize,
     #[cfg(not(windows))]
@@ -38,21 +42,33 @@ impl Link {
             if mapping.is_null() {
                 return None;
             }
-            let p = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, size_of::<Cells>()).Value;
+            // A PC already running the previous .asi can still reconnect for
+            // notifications until the player next starts the game.
+            let mut words = N;
+            let mut p = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, size_of::<Cells>()).Value;
+            if p.is_null() {
+                words = LEGACY;
+                p = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, words * 4).Value;
+            }
+            if p.is_null() {
+                words = 1024;
+                p = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, words * 4).Value;
+            }
             CloseHandle(mapping);
             if p.is_null() {
                 return None;
             }
             let s = Self {
                 view: p as usize,
+                words,
                 owner: process as usize,
             };
             (s.get(0) == 0x31504856 && s.get(15) == 1794606036).then_some(s)
         }
     }
-    fn words(&self) -> &Cells {
+    fn words(&self) -> &[AtomicU32] {
         // The aligned view has one owner for the life of this process.
-        unsafe { &*(self.view as *const Cells) }
+        unsafe { std::slice::from_raw_parts(self.view as *const AtomicU32, self.words) }
     }
     pub fn ended(&self) -> bool {
         self.get(1) != 0 || unsafe { WaitForSingleObject(self.owner as _, 0) != 258 }
@@ -87,7 +103,7 @@ impl Link {
         }
         link
     }
-    fn words(&self) -> &Cells {
+    fn words(&self) -> &[AtomicU32] {
         &self.mock
     }
     pub fn now(&self) -> u32 {
@@ -98,6 +114,12 @@ impl Link {
     }
 }
 impl Link {
+    pub fn reader_capable(&self) -> bool {
+        (self.words().len() >= LEGACY && self.get(204) == 2) || self.has_ui()
+    }
+    pub fn has_ui(&self) -> bool {
+        self.words().len() == N && self.get(204) == 3
+    }
     pub fn get(&self, idx: usize) -> u32 {
         self.words()[idx].load(SeqCst)
     }
@@ -137,7 +159,9 @@ impl Link {
             "grid":match self.get(24) {1=>Some(false),2=>Some(true),_=>None},
             "call":match self.get(25) {1=>Some("idle"),2=>Some("ringing"),3=>Some("connected"),_=>None},
             "viseHome":match self.get(26) {1=>Some(false),2=>Some(true),_=>None},
-            "gridAvailable":self.get(61)==1
+            "gridAvailable":self.get(61)==1,
+            "uiBusy":self.has_ui() && self.get(209)!=0,
+            "uiWatch":self.has_ui() && self.get(210)!=0
         });
         let n = self.get(27) as usize;
         let selected = self.get(28) as usize;

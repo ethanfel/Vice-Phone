@@ -1,5 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod link;
+mod lens;
+mod whatup;
 mod menu;
 mod trust;
 use axum::{
@@ -174,6 +176,9 @@ async fn connected(mut sock: WebSocket, app: App) {
         }
     }
     let link = &app.link;
+    link.set(192, 0);
+    let mut camera=lens::Lens::new();
+    let mut feed: Option<whatup::Feed> = None;
     link.set(19, 2);
     let mut timer = interval(Duration::from_millis(100));
     timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -187,6 +192,28 @@ async fn connected(mut sock: WebSocket, app: App) {
             _=timer.tick()=>{
                 if heartbeat.elapsed()>Duration::from_secs(12){break}
                 if let Some(mut data)=link.snapshot() {
+                    if secure.is_some() && data["live"]==true {
+                        if link.get(211)==1 {
+                            data["lens"]=serde_json::json!(link.get(222));
+                            data["canView"]=serde_json::json!(camera.available());
+                            if let Some(frame)=camera.poll() {
+                                let Some(bytes)=secure.as_mut().and_then(|c|c.tx.seal_bytes(&frame)) else{break};
+                                if !matches!(timeout(Duration::from_secs(2),sock.send(Message::Binary(bytes.into()))).await,Ok(Ok(()))){break}
+                            }
+                            if let Some(status)=camera.status(){data["viewState"]=serde_json::json!(status);}
+                        }
+                        if let Some(active)=feed.as_mut() {
+                            if let Some(packet)=active.poll(link) {
+                                if !deliver(&mut sock,&mut secure,packet.to_string()).await {break}
+                            }
+                        } else {
+                            data["whatUpTest"]=serde_json::Value::Bool(true);
+                            data["whatUpReader"]=serde_json::Value::Bool(link.reader_capable());
+                        }
+                    }
+                    if data["live"]!=true {
+                        if let Some(active)=feed.as_mut(){active.pause();}
+                    }
                     if data["phone"]!=true {ready=false}
                     if menu::Menu::poll(&mut watcher,data["phone"]==true){ready=true}
                     if ready{
@@ -202,6 +229,14 @@ async fn connected(mut sock: WebSocket, app: App) {
                     (Some(Ok(Message::Ping(_)|Message::Pong(_))),_)=>continue,
                     _=>break
                 };
+                if let Some(pose)=msg.strip_prefix("cam:"){
+                    if secure.is_none()||!camera.input(link,pose){break}
+                    continue;
+                }
+                if matches!(msg.as_str(),"whatup-v1"|"whatup-v2") && secure.is_some() {
+                    if feed.is_none(){feed=Some(whatup::Feed::enable(link,msg=="whatup-v2" && link.reader_capable()));}
+                    continue;
+                }
                 if msg=="ping" {heartbeat=Instant::now();continue}
                 let Some(id)=action(&msg) else{break};
                 let mut accepted=None;
@@ -216,6 +251,8 @@ async fn connected(mut sock: WebSocket, app: App) {
             }
         }
     }
+    link.set(192, 0);
+    if link.get(211)==1{link.set(214,0);link.set(212,0);}
     link.set(19, 5);
 }
 
