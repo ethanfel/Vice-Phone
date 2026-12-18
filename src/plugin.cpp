@@ -1,4 +1,4 @@
-// Vice Phone / ViceHook 0.13.0. All calls to the game run on its script fiber.
+// Vice Phone / VISE 0.8 and its ViceHook compatibility layer. All calls to the game run on its script fiber.
 // Phone visibility layout and action IDs from FiveNine/truekeys (see NOTICE.md).
 #include "natives.h"
 #include <algorithm>
@@ -10,6 +10,8 @@
 #include "vise.hpp"
 #include "whatup.hpp"
 #include "phone_ui.hpp"
+
+extern "C" int VISE_CALL vise_core_get_gameui_api(void *, uint32_t);
 
 namespace {
 constexpr uint32_t Build = 1794606036, Magic = 0x31504856;
@@ -542,7 +544,9 @@ static void sampleUI(DWORD now) {
             });
             if (c) threadView = phoneui::conversation(mem, w, c);
         }
-    } else if (!vise.readGrid && !uiBusy) {
+    } else if (!vise.state.grid[0] && !uiBusy && vise.state.home != 1) {
+        // VISE returns no focus for an unavailable label. Recover only from
+        // a validated live controller, never during a fill or a closed phone.
         phoneui::Grid grid{};
         if (phoneui::activeGrid(mem, h, grid, phoneScreen, cursor)) {
             vise.state.grid = grid.data;
@@ -661,13 +665,13 @@ static void sample(DWORD now) {
     const int hour = CLOCK::GET_CLOCK_HOURS(), minute = CLOCK::GET_CLOCK_MINUTES();
     const auto was = flags;
     const auto oldCall = vise.state.call;
-    vise.probe(now);
+    vise.probe(now, vise_core_get_gameui_api);
     vise.sample(now);
     sampleUI(now);
     if (oldCall != vise.state.call) {
         const char *names[] = {"unavailable", "idle", "ringing", "connected"};
         char line[80];
-        std::snprintf(line, sizeof(line), "Vice Phone: VISE call screen %s", names[vise.state.call]);
+        std::snprintf(line, sizeof(line), "Vice Phone: call screen %s", names[vise.state.call]);
         logLine(line);
     }
     flags = phoneFlags();
@@ -942,6 +946,7 @@ static void scriptMain() {
                                  : "Vice Phone disabled: requires Series 1.0.2.1");
     else {
         image = reinterpret_cast<uintptr_t>(getGameBase());
+        vise.probe(GetTickCount(), vise_core_get_gameui_api);
         attachWatchers();
         const bool paired = GetFileAttributesW((directory + L"Paired.key").c_str()) != INVALID_FILE_ATTRIBUTES;
         if (paired && GetPrivateProfileIntW(L"Phone", L"AutoStart", 1, (directory + L"VicePhone.ini").c_str()))

@@ -4,8 +4,8 @@
 #include <cstring>
 #include <game_ui.hpp>
 
-// Optional VISE 0.7.1 Game UI service. A standard ViceHook install has no
-// vise_core.dll and keeps the original HUD/TrueKeys behavior.
+// VISE 0.8 Game UI is the primary provider. Each service becomes available
+// independently as VISE verifies the running game on the script thread.
 namespace companion {
 enum Call : uint32_t { Unknown, Idle, Ringing, Connected };
 struct State {
@@ -24,7 +24,7 @@ struct Vise {
     bool blocked{};
     bool phoneReady{}, callReady{}, pending{}, wasConnected{};
     DWORD lastProbe{}, pendingAt{};
-    HMODULE core{};
+    bool probed{};
     State state{};
 
     void bind(Query query) {
@@ -57,22 +57,21 @@ struct Vise {
             lifecycle = api.phone_screen_state;
     }
 
-    void probe(DWORD now) {
-        if (lastProbe && now - lastProbe < 2000)
+    void probe(DWORD now, Query query) {
+        if (probed && now - lastProbe < 2000)
             return;
         lastProbe = now;
-        auto oldCore = core;
         const bool phone = phoneReady, calls = callReady, grid = readGrid != nullptr;
-        core = GetModuleHandleW(L"vise_core.dll");
-        if (!core && !oldCore)
-            return;
-        bind(core ? std::bit_cast<Query>(GetProcAddress(core, "vise_core_get_gameui_api")) : nullptr);
-        if (core != oldCore || phone != phoneReady || calls != callReady || grid != bool(readGrid)) {
+        const bool screen = lifecycle != nullptr;
+        bind(query);
+        if (!probed || phone != phoneReady || calls != callReady || grid != bool(readGrid) ||
+            screen != bool(lifecycle)) {
             char line[128];
-            std::snprintf(line, sizeof(line), "Vice Phone: VISE home=%d calls=%d grid=%d", int(phoneReady),
-                          int(callReady), int(readGrid != nullptr));
+            std::snprintf(line, sizeof(line), "Vice Phone: VISE Core home=%d calls=%d grid=%d screen=%d",
+                          int(phoneReady), int(callReady), int(readGrid != nullptr), int(lifecycle != nullptr));
             logLine(line);
         }
+        probed = true;
     }
 
     Call readCall(DWORD now) {

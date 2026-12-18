@@ -1,6 +1,6 @@
 #pragma once
 // Series 1.0.2.1 only. Layout references: kerosene.gg/research/handbook/phone/
-// and VISE 0.7.1 game_ui.cpp. Native callbacks run on multiple worker threads.
+// and VISE 0.8.0 game_ui.cpp. Native callbacks run on multiple worker threads.
 // They only retain registration handles. Never dereference a script pointer
 // there. Copy and validate short-lived UI records on our normal script tick.
 #include <algorithm>

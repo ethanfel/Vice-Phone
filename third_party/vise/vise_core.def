@@ -1,0 +1,3 @@
+LIBRARY vise_core.dll
+EXPORTS
+    vise_core_get_gameui_api

@@ -4,22 +4,26 @@
 
 Use your phone as a companion to GTA VI Series 1.0.2.1. Open in-game apps, control the camera, track a waypoint and check your speed. This build is a work in progress.
 
-**[Android preview 0.4.6-dev.7](https://github.com/ethanfel/Vice-Phone/releases/tag/v0.4.6-dev.7)** · [Stable 0.4.1](https://github.com/ethanfel/Vice-Phone/releases/tag/v0.4.1)
+**[Android preview 0.4.6-dev.8](https://github.com/ethanfel/Vice-Phone/releases/tag/v0.4.6-dev.8)** · [Stable 0.4.1](https://github.com/ethanfel/Vice-Phone/releases/tag/v0.4.1)
 
 Choose one PC edition per mod profile. Both use the same local port.
 
 | Edition | Download | What you get |
 |---|---|---|
-| Android 8+ | [PC + APK](https://github.com/ethanfel/Vice-Phone/releases/download/v0.4.6-dev.7/VicePhone-0.4.6-dev.7.zip) | Notifications, lock and app sync, touch and gyro camera controls, optional Linux preview |
+| Android 8+ | [PC + APK](https://github.com/ethanfel/Vice-Phone/releases/download/v0.4.6-dev.8/VicePhone-0.4.6-dev.8.zip) | Notifications, lock and app sync, touch and gyro camera controls, optional Linux preview |
 | Universal | [PC + web app 0.4.6-dev.1](https://github.com/ethanfel/Vice-Phone/releases/download/v0.4.6-dev.1/VicePhone-0.4.6-dev.1-universal.zip) | iPhone, Android and desktop browsers, Home Screen shortcut, touch camera, navigation and driving dashboard |
 
 ## Install
 
-1. Close the game. Copy the contents of the chosen ZIP’s `mods` directory to your launcher's active [mod folder](docs/guide.md#check-the-pc-installation). Update the plugin and bridge together. Keep your existing INI and pairing files.
-2. For standalone ViceHook, use the included `dependency/ViceHook.dll` 0.13.0 if needed. If you use [VISE 0.7.1](docs/vise.md), keep its own DLL.
-3. Start the game and press **Alt + Home**. Keep the PC and phone on the same trusted home network.
+**Android Dev uses VISE 0.8.0 on the PC.** The ZIP includes the Windows x64 runtime for Windows and Proton. If you already have VISE 0.8, copy only the contents of `VISE/plugins/` into your `plugins/` folder. Keep your INI and pairing files.
 
-**Android** · Install the [signed APK](https://github.com/ethanfel/Vice-Phone/releases/download/v0.4.6-dev.7/VicePhone-0.4.6-dev.7.apk). In Vice Phone, tap **Scan PC code**. If the PC is already paired, open the app to reconnect.
+1. Close the game. For a fresh install, copy the **contents** of `VISE/` beside your runner EXE. [Moving from standalone ViceHook or using Proton?](docs/vise.md)
+2. Launch with the VISE loader. Keep VISE’s own `ViceHook.dll` beside `vise_core.dll`. Disable any second copy of Vice Phone.
+3. When gameplay starts, press **Alt + Home**. Keep the PC and phone on the same trusted home network.
+
+The Android updater only updates the APK. This release requires a one-time PC upgrade. The separate [Universal edition](universal/README.md) keeps its existing install steps.
+
+**Android** · Install the [signed APK](https://github.com/ethanfel/Vice-Phone/releases/download/v0.4.6-dev.8/VicePhone-0.4.6-dev.8.apk). In Vice Phone, tap **Scan PC code**. If the PC is already paired, open the app to reconnect.
 
 **Universal** · Scan the QR using your phone camera. On iPhone, open in Safari and use **Share → Add to Home Screen**. Open the shortcut before entering the eight-digit code. Universal uses unencrypted local HTTP. [Universal setup](universal/README.md)
 

@@ -4,28 +4,31 @@
 
 ## Check the PC installation
 
-Use the folder your launcher reads at startup. If ViceHook is installed, look for the folder containing `ViceHook.dll`. Otherwise check your launcher settings or the [ViceHook installation guide](https://github.com/0x000NULL/vicehook/blob/v0.13.0/README.md#other-layers). If your launcher sets `LARP_MODS_DIR`, use that path.
-
-After copying the files, the folder should look like this.
+For Android Dev, check the folder containing the runner EXE. VISE loads Vice Phone from `plugins/`. See [VISE installation and migration](vise.md).
 
 ```text
-mods/
+runner/
+├── xinput1_4.dll
+├── vise_core.dll
 ├── ViceHook.dll
-├── VicePhone.asi
-└── VicePhone/
-    ├── Bridge.exe
-    └── VicePhone.ini
+├── vise.ini
+├── profiles/
+└── plugins/
+    ├── VicePhone.asi
+    └── VicePhone/
+        ├── Bridge.exe
+        └── VicePhone.ini
 ```
 
 The plugin loads the bridge automatically. Launch the game the way you normally do. The supported game build is Series 1.0.2.1 (1794606036). On Proton, make sure your launcher can access the mod folder.
 
 **Updating the PC companion** — To update an older PC installation, close the game and replace `VicePhone.asi` and `VicePhone/Bridge.exe` together. Keep `VicePhone.ini` and `Paired.key`.
 
-**Removing** — Close the game, delete `VicePhone.asi` and the `VicePhone` subfolder, then uninstall the Android app. Other plugins may still need ViceHook.
+**Removing** — Close the game, delete `VicePhone.asi` and the `VicePhone` subfolder, then uninstall the Android app. Other plugins may still need VISE.
 
 ## Connection help
 
-- **No QR code** — Wait until gameplay starts and press **Alt + Home**. On a French keyboard, Home may be labeled **Début** or **↖**. If already paired, the first press stops the bridge. Press again to show a new code. Check `ViceHook.log` for Vice Phone startup messages.
+- **No QR code** — Wait until gameplay starts and press **Alt + Home**. On a French keyboard, Home may be labeled **Début** or **↖**. If already paired, the first press stops the bridge. Press again to show a new code. Check `vise.log` for Vice Phone startup messages.
 - **Overlay hidden** — Try borderless mode. Alternatively, set `PairPage=1` in `VicePhone.ini` and start pairing. Open `VicePhone/Pair.html` on your PC while the QR is visible. Keep the page private and remove it if a crash leaves it behind.
 - **Waiting for your PC** — Check that the PC and phone can reach each other on the same network. Guest Wi-Fi can isolate devices. Allow incoming TCP port **17890** from your home network in the PC firewall. Keep the rule across restarts. Do not forward this port on your router. For multiple network adapters, change `Bind=auto` to the PC's home network IPv4 address and restart the bridge.
 - **Browser access** — Scan the PC code with the regular camera app and open the link in a modern browser. This temporary session uses plain HTTP and WebSocket traffic. The Android app supports saved pairing, encrypted messages and notifications.
@@ -57,7 +60,7 @@ In Vice Phone for Android, **Options → Game phone** has two switches. Both sta
 
 Turn off both switches for manual control. If the phone stays closed after a slow first connection, tap **Open phone** once the game is ready.
 
-Automatic closing applies to phones opened through Vice Phone. From inside an app, the companion can return one level and wait for confirmation of the app grid before closing. A deeper submenu may stay open. Automatic inputs stop if the game loses focus, controls are off or a call is detected. Standalone ViceHook cannot reliably detect calls.
+Automatic closing applies to phones opened through Vice Phone. From inside an app, the companion can return one level and wait for confirmation of the app grid before closing. A deeper submenu may stay open. Automatic inputs stop if the game loses focus, controls are off or a call is detected. Call detection depends on the active game screen.
 
 Keep the game focused. Open shortcuts from a closed phone or the in-game app grid. A shortcut waits for the opening animation and moves to the icon one input at a time. **Cancel** stops the sequence.
 
@@ -73,7 +76,7 @@ Keep the game focused. Open shortcuts from a closed phone or the in-game app gri
 | Answer | Use while a call is ringing. This may open the phone at other times. |
 | Accept alert / Decline | Respond to an in-game notification. |
 
-**Menu sync** is experimental. Back goes one level at a time in every app. Android keeps the current controls until the game confirms the grid or closes the phone. Compatible TrueKeys builds and the optional [VISE integration](vise.md) can provide automatic feedback. You can play without either one. If the game shows its app icons and Android still shows controls, tap **Show apps here** to return without sending another Back. **Match PC grid** also lets you align the selection.
+**Menu sync** is experimental. Back goes one level at a time in every app. Android keeps the current controls until the game confirms the grid or closes the phone. [VISE](vise.md) provides phone feedback. TrueKeys is optional. If the game shows its app icons and Android still shows controls, tap **Show apps here** to return without sending another Back. **Match PC grid** also lets you align the selection.
 
 Live selection follows supported in-game grids. Without grid feedback, the app estimates the selection. Change the names, order and control profiles in **Options → Game app layout**. Enable **Keep selection after closing** if the game reopens at your last app. Otherwise shortcuts start from WhatUp.
 

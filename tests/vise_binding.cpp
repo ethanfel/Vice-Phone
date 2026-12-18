@@ -3,9 +3,6 @@
 #include <cstdio>
 #include <cstring>
 using DWORD = uint32_t;
-using HMODULE = void *;
-static void *GetModuleHandleW(const wchar_t *) { return nullptr; }
-static void *GetProcAddress(void *, const char *) { return nullptr; }
 static void logLine(const char *) {}
 #include "../src/vise.hpp"
 static_assert(offsetof(vise_gameui_api_v1, phone_grid_snapshot) == 600);
@@ -73,7 +70,10 @@ int main() {
   v.sample(300);
   assert(v.state.call == companion::Ringing);
   assert(v.state.grid[2] == 42 && v.state.enabled == 1 && v.state.unread == 1);
-  v.bind(nullptr);
-  v.sample(301);
+  v.probe(301, query);
+  v.probe(302, nullptr);
+  assert(v.readGrid && v.lifecycle);
+  v.probe(2301, nullptr);
+  v.sample(2301);
   assert(!v.readGrid && !v.lifecycle && !v.state.home);
 }

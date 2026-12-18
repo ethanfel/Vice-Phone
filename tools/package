@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Package only redistributable files. All host-specific files stay outside this allowlist."""
-import hashlib,sys,zipfile,tomllib
+import hashlib,json,sys,zipfile,tomllib
 from pathlib import Path
-assert len(sys.argv)==2, 'Supply the path to the optional original ViceHook 0.13.0 DLL'
-host=Path(sys.argv[1])
-assert hashlib.sha256(host.read_bytes()).hexdigest()=='4bfb5c67614bfe3fec5e1b5da1c352cfd3c5c7eded48dd2e4204508f92c68402'
+if len(sys.argv)!=2:
+    sys.exit('Supply the official VISE-Runner-Bundle-0.8.0-windows-x64.zip')
+runner=Path(sys.argv[1])
+if hashlib.sha256(runner.read_bytes()).hexdigest()!='307b6ffc63b6cdb5e80cef568051075104ba65164b2d52c5b6fd64345b084982':
+    sys.exit('Expected the original Windows x64 VISE 0.8.0 runner ZIP')
+runtime=('xinput1_4.dll','vise_core.dll','ViceHook.dll','profiles/1.0.2.1.json',
+         'profiles/natives.1.0.2.1.json','licenses/VISE.txt','licenses/vicehook.txt')
 version=tomllib.loads(Path('Cargo.toml').read_text())['package']['version']
 out=Path('dist')/version
 out.mkdir(parents=True,exist_ok=True)
@@ -14,17 +18,29 @@ with zipfile.ZipFile(bundle,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9
     for name in ('README.md','BUILD.md','NOTICE.md','LICENSE','docs/guide.md','docs/vise.md','docs/cover.png'): z.write(name)
     for p in sorted(Path('LICENSES').glob('*')):z.write(p)
     for name in ('VicePhone.asi','VicePhone/VicePhone.ini','VicePhone/Bridge.exe'):
-        z.write(Path('target/package/mods')/name,'mods/'+name)
-    z.write(host,'dependency/ViceHook.dll')
-    z.write('LICENSES/ViceHook.txt','dependency/LICENSE')
-    z.write('LICENSES/ViceHook-NOTICE.md','dependency/NOTICE.md')
+        z.write(Path('target/package/plugins')/name,'VISE/plugins/'+name)
+    with zipfile.ZipFile(runner) as upstream:
+        # Core reports a legacy version if its bundle manifest is missing.
+        prefix='VISE-Runner-Bundle-0.8.0-windows-x64/'
+        info=json.loads(upstream.read(prefix+'vise-bundle.json'))
+        info['bundled_plugins']=['plugins/VicePhone.asi']
+        info.pop('bundled_kerosene',None)
+        info['preserved_user_files']=['vise.ini','plugins/VicePhone/VicePhone.ini','plugins/VicePhone/Paired.key']
+        z.writestr('VISE/vise-bundle.json',json.dumps(info,indent=2))
+        for name in runtime:
+            z.writestr('VISE/'+name.replace('licenses/','VISE-licenses/'),upstream.read(prefix+name))
+    z.write('vise.ini','VISE/vise.ini')
     for item in ('viewfinder.py','viewfinder.bash'):z.write('tools/'+item,'linux/'+item)
     z.write(apk,'android/'+apk.name)
-    for item in ('.gitignore','.gitattributes','LICENSE','LICENSES/*.txt','LICENSES/ViceHook-NOTICE.md','NOTICE.md','README.md','BUILD.md','docs/cover.html','docs/cover.png','docs/social-preview.jpg','docs/guide.md','docs/vise.md','Cargo.toml','Cargo.lock','rust-toolchain.toml','VicePhone.ini','src/*.rs','src/*.cpp','src/*.hpp','third_party/vise/*','tools/viewfinder.*','tests/*.hpp','tests/*.cpp','tests/*.java','tests/*.py','tools/build','tools/apk','tools/illustrate','tools/package','tools/notices','android/java/*.java','android/res/drawable/*.xml','android/AndroidManifest.xml','web/*'):
+    for item in ('.gitignore','.gitattributes','LICENSE','LICENSES/*.txt','LICENSES/ViceHook-NOTICE.md','NOTICE.md','README.md','BUILD.md','docs/cover.html','docs/cover.png','docs/social-preview.jpg','docs/guide.md','docs/vise.md','Cargo.toml','Cargo.lock','rust-toolchain.toml','VicePhone.ini','vise.ini','src/*.rs','src/*.cpp','src/*.hpp','third_party/vise/*','tools/viewfinder.*','tests/*.hpp','tests/*.cpp','tests/*.java','tests/*.py','tools/build','tools/apk','tools/illustrate','tools/package','tools/notices','android/java/*.java','android/res/drawable/*.xml','android/AndroidManifest.xml','web/*'):
         for p in sorted(Path('.').glob(item)):
             if p.is_file():z.write(p,'source/'+str(p))
 with zipfile.ZipFile(bundle) as z:
     assert z.testzip() is None
+    assert {n for n in z.namelist() if n.lower().endswith(('.dll','.asi'))} == {
+        'VISE/xinput1_4.dll','VISE/vise_core.dll','VISE/ViceHook.dll','VISE/plugins/VicePhone.asi'}
+    asi=z.read('VISE/plugins/VicePhone.asi')
+    assert b'vise_core.dll' in asi and b'vise_core_get_gameui_api' in asi
     assert z.read('android/'+apk.name)==apk.read_bytes()
     for name in z.namelist():
         assert not name.startswith('/') and '..' not in name

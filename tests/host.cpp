@@ -14,6 +14,9 @@ static BOOL mockClient(HWND, RECT *p) {
 #define GetWindowThreadProcessId mockOwner
 #define GetClientRect mockClient
 #include "../src/plugin.cpp"
+#ifndef VICEPHONE_VISE_FIXTURE
+extern "C" int VISE_CALL vise_core_get_gameui_api(void *, uint32_t) { return 0; }
+#endif
 #include <cstdlib>
 #include <cstring>
 
