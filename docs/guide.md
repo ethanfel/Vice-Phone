@@ -36,7 +36,7 @@ One device or tab can connect at a time. Pairing another Android device replaces
 
 ## App shortcuts
 
-The default grid has 10 shortcuts, in this order.
+The manual layout starts with 10 shortcuts.
 
 | First | Second | Third | Fourth |
 |---|---|---|---|
@@ -44,9 +44,9 @@ The default grid has 10 shortcuts, in this order.
 | Gallery | Snapmatic | News | Weather |
 | WAiNK | Settings | | |
 
-**Reminders** has its own button above the grid. The PC runs the apps. Vice Phone sends controls and cannot read which apps you have unlocked.
+**Reminders** has its own button above the grid. With live sync enabled, open the in-game phone to refresh the layout. Vice Phone follows the order reported by the game and recognizes RydeMe and BuckMe when their labels appear. A different character can have a different layout.
 
-If you see another app in the game, such as RydeMe or BuckMe, open **Options → Game app layout → Add app**. Leave the control profile on **App** for the standard directional pad, name the shortcut and use **↑** to move it to the same position as on the PC. You can have up to 16 shortcuts. A custom shortcut uses the selected controls and does not add a new app to the game.
+Use **Options → Game app layout** to name unknown icons or change their controls. With live sync off, use **Add app** and the arrows to match the PC. You can have up to 16 shortcuts. Adding a shortcut does not unlock an app in the game.
 
 ## Phone controls
 

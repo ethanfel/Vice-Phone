@@ -9,6 +9,32 @@ int main() {
   Grid grid1;
   assert(grid(mem, P(&h), grid1) && grid1.data[0] == 1 && grid1.enabled == 1 &&
          grid1.unread == 1);
+  // Unlocking apps changes both table lengths. Cover all slots and reject
+  // an oversized snapshot before any access to a seventeenth entry.
+  {
+    Obj rows[16]{}, icons[16]{};
+    for (U i = 0; i < 16; ++i) {
+      rows[i].type(k[2], 0x3300f2b0);
+      rows[i].put(8, &icons[i]);
+      icons[i].type(k[3], 0x5e564f80);
+      icons[i].put(8, 100u + i);
+      icons[i].put(12, 200u + i);
+      icons[i].put(24, 0x101u);
+      gs.put(40 + i * 8, &rows[i]);
+    }
+    for (U n : {10u, 12u, 16u, 17u, 12u, 10u}) {
+      g.put(16, n);gs.put(8, n);gs.put(12, n);
+      h.put(0x4c, 199u + n);
+      Grid expanded{};
+      assert(grid(mem, P(&h), expanded) == (n <= 16));
+      if (n > 16) continue;
+      assert(expanded.data[0] == n && expanded.data[1] == n);
+      assert(expanded.data[1+n] == 99+n && expanded.data[17+n] == 199+n);
+      assert(expanded.enabled == (1u << n)-1 && expanded.unread == expanded.enabled);
+    }
+    h.list(0x28, g, gs, wr);
+    h.put(0x4c, 77u);
+  }
   assert(!activeGrid(mem, P(&h), grid1)); // WhatUp still active
   Obj stale{};
   chat.store(P(&stale)); // destroyed without Unregister

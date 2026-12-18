@@ -123,6 +123,16 @@ const profiles={
   estate:['Vice City Real Estate','estateIcon'],
   other:['App','display']
 };
+// The low half of each live tile key is the game's label hash. It stays
+// with the icon when an unlock or a character switch changes the order.
+const tileProfiles=new Map([
+  ['26aeb1e5','chat'],['b4af4fad','phone'],['4dba207f','camera'],
+  ['33ca3f19','fitness'],['82ee0db3','photos'],['34b5a344','snapmatic'],
+  ['50f26d82','news'],['6d09e55d','weather'],['037d2f90','waink'],
+  ['5f4b6e6f','settings'],
+  ...['2aa4beb8','603d2dcf','78bd0218'].map(k=>[k,'ryde']),
+  ...['07560abe','507d7316','657d1c6d','7ff52330','cd5a5627','e7149948'].map(k=>[k,'buck'])
+]);
 const reminderPanel={type:'reminders',name:'Reminders'};
 const defaults=()=>Object.keys(profiles).slice(0,10).map(type=>({type,name:profiles[type][0]}));
 let slots=defaults(),remember=false,cursor=0,route=null,panel=null;
@@ -180,15 +190,32 @@ function syncSelection(){
      !t.every(k=>typeof k==='string'&&/^[0-9a-f]{16}$/.test(k))||new Set(t).size!==t.length||
      !Number.isInteger(d.selected)||d.selected<0||d.selected>=t.length)return;
   if(!keys||keys.join()!==t.join()){
-    const first=!Object.keys(labels).length;
+    const types=t.map(k=>tileProfiles.get(k.slice(8)));
+    const first=!Object.keys(labels).length&&!types.some(Boolean);
     keys=t.slice();
+    // Older builds seeded a fresh 12-icon grid with the first ten defaults.
+    // Repair that pattern and generated placeholders, preserving custom edits.
+    const original=defaults();
+    const shifted=types.length>original.length&&original.filter((s,i)=>
+      types[i]&&types[i]!==s.type&&labels[t[i]]?.type===s.type&&labels[t[i]]?.name===s.name
+    ).length>=3;
     slots=keys.map((k,i)=>{
-      const s=labels[k]??(first?manual[i]:null);
+      const saved=labels[k],type=types[i];
+      if(type&&(!saved||(saved.type==='other'&&/^App [0-9]+$/.test(saved.name))||
+         (shifted&&saved.type===original[i]?.type&&saved.name===original[i]?.name)))
+        return {type,name:profiles[type][0]};
+      const s=saved??(first?manual[i]:null);
       return s&&Object.hasOwn(profiles,s.type)&&typeof s.name==='string'&&s.name.length<=24
         ?{type:s.type,name:s.name}:{type:'other',name:'App '+(i+1)};
     });
     storeLayout();paintIcons();editLayout();
     if(route&&route.goal!==null){
+      // A shortcut tapped before the first live snapshot can move during
+      // phone opening. Rebind only an unambiguous, as-yet unsent selection.
+      if(!route.key&&!route.started&&route.target.type!=='other'){
+        const targets=slots.filter(s=>s.type===route.target.type&&s.name===route.target.name);
+        if(targets.length===1)route.goal=slots.indexOf(targets[0]);
+      }
       if((route.key&&route.key!==keys[route.goal])||slots[route.goal]?.type!==route.target.type||
           slots[route.goal]?.name!==route.target.name)stopLaunch('App list changed. Tap the app again.');
       else route.key=keys[route.goal];

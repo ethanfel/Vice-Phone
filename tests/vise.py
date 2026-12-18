@@ -269,6 +269,41 @@ def run():
         tick(call="ringing")
         tick(live=False)
         expect(page.locator("#callBanner")).to_be_hidden()
+        # A fresh phone can first see a 12-tile character. The two unlocked
+        # apps are inserted among the defaults, shifting the other shortcuts.
+        expanded = [f'{i+100:08x}'+k for i,k in enumerate(
+            "26aeb1e5 2aa4beb8 b4af4fad 4dba207f 507d7316 33ca3f19 82ee0db3 34b5a344 50f26d82 6d09e55d 037d2f90 5f4b6e6f".split())]
+        standard = [k for i,k in enumerate(expanded) if i not in (1,4)]
+        names = ["WhatUp","RydeMe","Contacts","Camera","BuckMe","Fitness","Gallery",
+                 "Snapmatic","News","Weather","WAiNK","Settings"]
+        def icons():
+            return page.locator("#apps button").evaluate_all("bs=>bs.map(b=>b.title)")
+        page.evaluate("localStorage.clear();history.replaceState(null,'','/')")
+        page.reload()
+        tick(phone=False)
+        page.locator("#apps button").nth(6).tap()  # News before the grid arrives
+        assert sent()==["open"]
+        ack()
+        tick(phone=True,phoneDepth=1,grid=True,gridReady=True,tiles=expanded,selected=1,
+             enabledTiles=4095,unreadTiles=163)
+        assert icons()==names and page.evaluate("route.goal")==8
+        expect(page.locator(".picked")).to_have_attribute("aria-label","RydeMe")
+        page.evaluate("stopLaunch()")
+        tick(tiles=standard,selected=6,enabledTiles=1023)
+        assert icons()==[name for i,name in enumerate(names) if i not in (1,4)]
+        tick(tiles=expanded,selected=4,enabledTiles=4095)
+        assert icons()==names
+        expect(page.locator(".picked")).to_have_attribute("aria-label","BuckMe")
+        # Simulate the positional defaults saved by an older installation.
+        page.evaluate("""ks=>{
+          const old=defaults();
+          const saved=Object.fromEntries(ks.map((k,i)=>[k,old[i]||{type:'other',name:'App '+(i+1)}]));
+          saved[ks[0]]={type:'chat',name:'Chats'};
+          localStorage.setItem(liveStore,JSON.stringify(saved));
+        }""",expanded)
+        page.reload()
+        tick(phone=True,phoneDepth=1,grid=True,tiles=expanded,selected=11,enabledTiles=4095)
+        assert icons()==['Chats',*names[1:]]
         assert not errors, errors
         browser.close()
         print("Calls, live grid, missed input, return, badges and profile isolation passed.")

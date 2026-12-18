@@ -4,7 +4,7 @@
 #callBanner{display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:8px;z-index:5;padding:10px 12px 10px 18px;background:#102840;color:white;font-weight:600;box-shadow:0 6px 24px #07142455;border-radius:22px;margin-bottom:12px}
 #answerCall{border-radius:24px;padding:12px 22px;background:#2ae19b;color:#082524;font-weight:700}
 #editSlots.live .slot{grid-template-columns:1.2em minmax(0,1.2fr) minmax(0,1fr)}
-.icon.ryde{background:#5626be}.icon.buck{background:#167954}.icon.scooter{background:#df552c}.icon.estate{background:#216ab9}
+.icon.ryde{background:linear-gradient(145deg,#293b62,#0a1028)}.icon.buck{background:linear-gradient(140deg,#a764ff,#4922c5)}.icon.scooter{background:#df552c}.icon.estate{background:#216ab9}
 .shortcut :is(.ryde,.buck,.scooter,.estate) svg{width:60%;height:60%;fill:none;stroke:white;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 body,h1,h2,p{margin:0}
 body{min-width:280px;background:radial-gradient(ellipse at 50% 30%,#486482,transparent 71%)}
