@@ -74,6 +74,47 @@ int main() {
   data.put(8, 3u);data.put(12, 3u);stack.put(16, 3u);
   assert(screen(mem, P(&h)).top == P(&other));
   assert(!activeGrid(mem, P(&h), grid1, screen(mem, P(&h))));
+  // News and WhatUp both remain registered after returning to the grid.
+  other.type(classes[4], 0xc6704f89);
+  other.put(12, 0x6eaf6b7du);
+  other.put(16, 0x2b4d6de9u);
+  other.put(0x18, &delegate);
+  assert(screen(mem, P(&h)).app()); // no matching icon
+  t.put(8, 0x6eaf6b7du);
+  other.put(0x30, 1u);
+  assert(screen(mem, P(&h)).top == P(&other));
+  other.put(0x30, 0u);
+  assert(screen(mem, P(&h)).depth == 1);
+  assert(activeGrid(mem, P(&h), grid1, screen(mem, P(&h))));
+  w.put(0x30, 1u);
+  assert(screen(mem, P(&h)).top == P(&w)); // reopen under cached News
+  w.put(0x30, 0u);
+  stack.put(16, 2u);
+  // A disabled Camera replaces the icon label with the same status text
+  // as any other unavailable app. Neither slot nor app ID alone suffices.
+  Obj homeCtrl{}, homeClass{};
+  homeCtrl.type(homeClass, 0xa2f94e85);
+  homeCtrl.put(0x70, &h);
+  homeCtrl.put(0xbc, 0u);
+  homeCtrl.put(0xc0, 0x25584db6u);
+  t.put(8, 0x25584db6u);
+  h.put(0x4c, 0x29a913f4u);
+  assert(!grid(mem, P(&h), grid1, P(&homeCtrl))); // enabled icon
+  t.put(25, uint8_t(0));
+  assert(!grid(mem, P(&h), grid1));
+  assert(activeGrid(mem, P(&h), grid1, screen(mem, P(&h)), P(&homeCtrl)));
+  assert(grid1.data[1] == 1 && !grid1.enabled);
+  homeCtrl.put(0xbc, 32u);
+  assert(!grid(mem, P(&h), grid1, P(&homeCtrl)));
+  homeCtrl.put(0xbc, 0u);
+  homeCtrl.put(0xc0, 0x6eaf6b7du);
+  assert(!grid(mem, P(&h), grid1, P(&homeCtrl)));
+  homeCtrl.put(0xc0, 0x25584db6u);
+  homeCtrl.put(0x70, &w);
+  assert(!grid(mem, P(&h), grid1, P(&homeCtrl)));
+  h.put(0x4c, 77u);
+  t.put(8, 0xde4c1007u);
+  t.put(25, uint8_t(1));
   stack.put(16, 2u);
   w.put(0x30, 1u);
   assert(screen(mem, P(&h)).app());

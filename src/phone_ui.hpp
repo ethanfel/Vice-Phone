@@ -94,13 +94,38 @@ inline bool inactiveChat(Memory m, P w) {
 inline Screen screen(Memory m, P h) {
   P delegate{}, owner{}, list{};
   Screen s{};
+  // Other apps (including News) also stay registered after Back. Only
+  // filter an inactive model if it belongs to this phone and its app ID
+  // occurs in this grid. Unknown overlays must keep blocking shortcuts.
+  std::array<U, 16> ids{};
+  bool checked = false, valid = false;
+  auto inactive = [&](P p) {
+    if (inactiveChat(m, p)) return true;
+    P link{}, parent{};
+    U id{};
+    uint8_t active{};
+    if (!m.type(p) || !m.get(p + 0x30, active) || active ||
+        !m.get(p + 12, id) || !id || !m.get(p + 0x18, link) ||
+        m.type(link) != 0xccda825f || !m.get(link + 0x28, parent) ||
+        parent != owner) return false;
+    if (!checked) {
+      checked = true;
+      valid = m.list(h + 0x30, ids.size(), [&](P wrap, U i) {
+        P tile{};
+        return m.type(wrap) == 0x3300f2b0 && m.get(wrap + 8, tile) &&
+               m.type(tile) == 0x5e564f80 && m.get(tile + 8, ids[i]) && ids[i];
+      });
+    }
+    return valid && std::find(ids.begin(), ids.end(), id) != ids.end() &&
+           m.get(p + 0x30, active) && !active;
+  };
   if (!h || m.type(h) != 0x910d6a0f || !m.get(h + 0x18, delegate) ||
       m.type(delegate) != 0xccda825f || !m.get(delegate + 0x28, owner) ||
       m.type(owner) != 0x8b9612cb || !m.get(owner + 0x18, list) ||
       m.type(list) != 0xceba3979 ||
       !m.list(owner + 0x18, 16, [&](P p, U i) {
         if (!i && p != h) return false;
-        if (i && inactiveChat(m, p)) return true;
+        if (i && inactive(p)) return true;
         s = {p, s.depth + 1};
         return true;
       }) || home.load() != h || !s.depth || !m.type(s.top))
@@ -158,7 +183,14 @@ struct Grid {
   std::array<U, 34> data{};
   U enabled{}, unread{};
 };
-inline bool grid(Memory mem, P h, Grid &out) {
+// An unavailable icon replaces the highlighted label with a status message.
+// The home controller retains both the zero-based slot and the app ID.
+constexpr U Unavailable = 0x29a913f4;
+inline bool homeControllerMatches(Memory m, P c, P h) {
+  P model{};
+  return h && m.type(c) == 0xa2f94e85 && m.get(c + 0x70, model) && model == h;
+}
+inline bool grid(Memory mem, P h, Grid &out, P controller = 0) {
   if (mem.type(h) != 0x910d6a0f)
     return false;
   uint8_t input{}, shown{};
@@ -189,8 +221,18 @@ inline bool grid(Memory mem, P h, Grid &out) {
                   g.unread |= U(dot) << i;
                   g.data[0]++;
                   return true;
-                }) ||
-      !g.data[1] || !mem.get(h + 8 + 0x44, after) || label != after ||
+                }))
+    return false;
+  if (!g.data[1]) {
+    struct Focus { U slot, id; } a{}, b{};
+    if (label != Unavailable || !homeControllerMatches(mem, controller, h) ||
+        !mem.get(controller + 0xbc, a) || a.slot >= g.data[0] ||
+        g.data[2 + a.slot] != a.id || (g.enabled & (1u << a.slot)) ||
+        !mem.get(controller + 0xbc, b) || a.slot != b.slot || a.id != b.id)
+      return false;
+    g.data[1] = a.slot + 1;
+  }
+  if (!mem.get(h + 8 + 0x44, after) || label != after ||
       home.load() != h)
     return false;
   out = g;
@@ -198,14 +240,15 @@ inline bool grid(Memory mem, P h, Grid &out) {
 }
 // WhatUp can disappear without unregistering its old object. A nonzero
 // registration alone must not hide a validated, interactive home screen.
-inline bool activeGrid(Memory mem, P h, Grid &out, Screen stack = {}) {
+inline bool activeGrid(Memory mem, P h, Grid &out, Screen stack = {},
+                       P controller = 0) {
   if (stack.app()) return false;
-  if (stack.depth == 1) return stack.top == h && grid(mem, h, out);
+  if (stack.depth == 1) return stack.top == h && grid(mem, h, out, controller);
   const P w = chat.load();
   if (!h || (w && mem.type(w) == ChatType && !inactiveChat(mem, w)))
     return false;
   Grid candidate{};
-  if (!grid(mem, h, candidate) || chat.load() != w ||
+  if (!grid(mem, h, candidate, controller) || chat.load() != w ||
       (w && mem.type(w) == ChatType && !inactiveChat(mem, w)))
     return false;
   out = candidate;

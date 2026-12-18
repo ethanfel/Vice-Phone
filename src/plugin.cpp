@@ -485,16 +485,16 @@ static void attachWatchers() {
 }
 static phoneui::Screen phoneScreen;
 static phoneui::Conversation threadView;
-struct ChatController {
+struct ControllerLookup {
     uintptr_t model{}, cached{}, heap{}, offset{};
     DWORD retry{};
     // Only while looking for a new controller, process one chunk per sample.
     // The UI can move. Match the exact active model and validate on every use.
-    uintptr_t find(DWORD now, phoneui::Memory m, uintptr_t w) {
-        uint32_t id{};
+    template <class Match>
+    uintptr_t find(DWORD now, phoneui::Memory m, uintptr_t w, size_t field, Match matches) {
         if (w != model) { *this = {}; model = w; }
         if (!w) return 0;
-        if (cached && phoneui::highlight(m, cached, w, id)) return cached;
+        if (cached && matches(m, cached, w)) return cached;
         if (retry && int32_t(now - retry) < 0) return 0;
         uintptr_t start{};
         if (!m.get(image + whatup::profile::heap_base, start) || !phoneui::Memory::pointer(start)) return 0;
@@ -506,14 +506,14 @@ struct ChatController {
         if (offset >= whatup::HeapSpan) { offset = 0; retry = now + 1500; }
         if (!m.read(address, chunk.data(), Chunk)) return 0;
         for (size_t i = 0; i < chunk.size(); ++i) {
-            if (chunk[i] != w || address - start + i * 8 < 0x68) continue;
-            const auto candidate = address + i * 8 - 0x68;
-            if (phoneui::highlight(m, candidate, w, id)) return cached = candidate;
+            if (chunk[i] != w || address - start + i * 8 < field) continue;
+            const auto candidate = address + i * 8 - field;
+            if (matches(m, candidate, w)) return cached = candidate;
         }
         return 0;
     }
 };
-static ChatController controller;
+static ControllerLookup controller, homeController;
 static void sampleUI(DWORD now) {
     phoneScreen = {};
     threadView = {};
@@ -528,12 +528,19 @@ static void sampleUI(DWORD now) {
         vise.state.enabled = vise.state.unread = 0;
         if (!uiBusy && readSlot(192) && mem.type(phoneScreen.top) == phoneui::ChatType) {
             const auto w = phoneScreen.top;
-            const auto c = controller.find(now, mem, w);
+            const auto c = controller.find(now, mem, w, 0x68, [](auto m, auto c, auto w) {
+                uint32_t id{};
+                return phoneui::highlight(m, c, w, id);
+            });
             if (c) threadView = phoneui::conversation(mem, w, c);
         }
     } else if (!vise.readGrid && !uiBusy) {
         phoneui::Grid grid{};
-        if (phoneui::activeGrid(mem, h, grid, phoneScreen)) {
+        uint32_t label{};
+        uintptr_t cursor{};
+        if (h && mem.type(h) == 0x910d6a0f && mem.get(h + 0x4c, label) && label == phoneui::Unavailable)
+            cursor = homeController.find(now, mem, h, 0x70, phoneui::homeControllerMatches);
+        if (phoneui::activeGrid(mem, h, grid, phoneScreen, cursor)) {
             vise.state.grid = grid.data;
             vise.state.enabled = grid.enabled;
             vise.state.unread = grid.unread;

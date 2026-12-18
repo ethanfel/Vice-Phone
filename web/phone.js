@@ -316,6 +316,25 @@ function nextMove(here,goal){
   if(dy)return ['down',4];
   return ['select',0];
 }
+// The game can highlight an unavailable icon but hides its usual label.
+// Route through enabled slots, allowing a disabled start after manual input.
+function gridMove(here,goal,mask,count){
+  if(!(mask&(1<<goal)))return null;
+  if(here===goal)return ['select',0];
+  const queue=[[here,null]];
+  let seen=1<<here;
+  for(const [at,first] of queue){
+    for(const move of [['up',-4],['left',-1],['right',1],['down',4]]){
+      const to=at+move[1];
+      if(to<0||to>=count||Math.abs(at%4-to%4)>1)continue;
+      if(!(mask&(1<<to))||(seen&(1<<to)))continue;
+      if(to===goal)return first||move;
+      seen|=1<<to;
+      queue.push([to,first||move]);
+    }
+  }
+  return null;
+}
 function advance(){
   if(!route)return;
   const now=performance.now();
@@ -342,7 +361,9 @@ function advance(){
   if(route.live){
     if(!liveFocus||(route.expected!=null&&route.expected!==cursor)){
       route.waitSince??=now;
-      if(now-route.waitSince>1400)stopLaunch('Selection not confirmed. Check the game.');
+      // A hidden label can require a first lookup of the home controller.
+      const timeout=!liveFocus&&state.phoneDepth===1?4000:1400;
+      if(now-route.waitSince>timeout)stopLaunch('Selection not confirmed. Check the game.');
       return;
     }
     route.waitSince=null;
@@ -350,7 +371,10 @@ function advance(){
       stopLaunch('This app is disabled in the game.');return;
     }
   }
-  const [cmd,step]=nextMove(cursor,route.goal);
+  const move=route.live&&Number.isInteger(state.enabledTiles)
+    ?gridMove(cursor,route.goal,state.enabledTiles,slots.length):nextMove(cursor,route.goal);
+  if(!move){stopLaunch('No route through available apps.');return}
+  const [cmd,step]=move;
   if(route.live)route.expected=cursor+step;
   const checkGrid=route.live||(!state.gridAvailable&&state.screenFeedback);
   route.step=step;route.started=true;command(cmd==='select'&&checkGrid?'gridSelect':cmd);

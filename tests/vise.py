@@ -193,6 +193,46 @@ def run():
         assert page.evaluate("destinations")==["home","home"]
         assert sent()==["gridSelect","back","gridSelect","back"]
         tick(phoneDepth=1,grid=True,tiles=tiles,selected=0)
+        # Live layout with Camera and the first icon on row three unavailable.
+        assert page.evaluate("""()=>{
+          for(let start=0;start<10;start++)for(let end=0;end<10;end++){
+            if(!(763&(1<<end))){
+              if(gridMove(start,end,763,10))return false;
+              continue;
+            }
+            let at=start;
+            for(let n=0;n<10&&at!==end;n++){
+              const [,step]=gridMove(at,end,763,10);
+              const to=at+step;
+              if(!(763&(1<<to))||Math.abs(at%4-to%4)>1)return false;
+              at=to;
+            }
+            if(at!==end||gridMove(at,end,763,10)[0]!=='select')return false;
+          }
+          return gridMove(0,3,9,4)===null;
+        }""")
+        for start,path in [(0,[("right",1),("down",5),("right",6)]),(2,[("down",6)])]:
+            page.evaluate("sent.length=0")
+            tick(selected=start,enabledTiles=763,chat=None)
+            page.wait_for_timeout(320)
+            expect(page.locator("#apps button").nth(2)).to_be_disabled()
+            page.locator("#apps button").nth(6).tap()
+            for i,(command,pos) in enumerate(path):
+                assert sent()==[x[0] for x in path[:i+1]],sent()
+                ack()
+                tick()
+                assert len(sent())==i+1
+                tick(selected=pos)
+            assert sent()[-1]=="gridSelect",sent()
+            ack()
+            tick(phoneDepth=2,grid=False,tiles=None,selected=None)
+            expect(page.locator("#currentApp")).to_be_visible()
+            page.locator("footer button").tap()
+            assert sent()[-1]=="back"
+            ack()
+            tick(phoneDepth=1,grid=True,tiles=tiles,selected=6)
+            expect(page.locator("#apps")).to_be_visible()
+        tick(selected=0,enabledTiles=511)
         # Stable labels must follow a reordered app. Newly unlocked IDs get no guessed name.
         tick(tiles=[tiles[2], tiles[1], "aaaabbbb00000001"], selected=0)
         expect(page.locator(".picked")).to_have_attribute("aria-label", "Camera")
