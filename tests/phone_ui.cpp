@@ -57,11 +57,32 @@ int main() {
   assert(conversation(mem, P(&w), P(&ctrl)).page == ThreadPage);
   ctrl.put(0x68, &stale);
   assert(!conversation(mem, P(&w), P(&ctrl)).page);
+  // Reproduce the live sequence. WhatUp stays registered at depth two
+  // after Back, even with its list ID and controller still cached.
+  chat.store(P(&w));
+  w.put(16, ListPage);
+  assert(screen(mem, P(&h)).app());
+  assert(!activeGrid(mem, P(&h), grid1, screen(mem, P(&h))));
+  w.put(0x30, 0u);
+  auto returned = screen(mem, P(&h));
+  assert(returned.top == P(&h) && returned.depth == 1);
+  assert(activeGrid(mem, P(&h), grid1, returned));
+  assert(activeGrid(mem, P(&h), grid1)); // fallback without registry
+  Obj other{};
+  other.type(classes[4], 0xabcdef01);
+  data.put(56, &other);
+  data.put(8, 3u);data.put(12, 3u);stack.put(16, 3u);
+  assert(screen(mem, P(&h)).top == P(&other));
+  assert(!activeGrid(mem, P(&h), grid1, screen(mem, P(&h))));
+  stack.put(16, 2u);
+  w.put(0x30, 1u);
+  assert(screen(mem, P(&h)).app());
   stack.put(16, 1u);
   chat.store(P(&w));
   assert(activeGrid(mem, P(&h), grid1, screen(mem, P(&h))));
   stack.put(16, 2u);
   pList.put(16, 0u);
+  w.put(16, ThreadPage);
   h.put(8 + 0x44, 78u);
   assert(!grid(mem, P(&h), grid1));
   Reader ui;

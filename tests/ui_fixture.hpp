@@ -42,6 +42,7 @@ inline void start() {
   rem.put(16, 77u);
   rem.put(32, 78u);
   w.put(16, 0xe6d50fccu);
+  w.put(0x30, 1u);
   w.list(0x30, tl, ts, thread);
   thread.type(k[5], 0xe6aaee78);
   thread.put(8, 0x020f180bu);

@@ -84,6 +84,13 @@ struct Screen {
   bool app() const { return depth > 1; }
   bool operator==(const Screen &) const = default;
 };
+// The registry retains the WhatUp object after Back. Its page ID may
+// still be ListPage. Only ignore it on a confirmed zero activity byte.
+// Missing data, an unknown subpage or a missing cursor are not an exit.
+inline bool inactiveChat(Memory m, P w) {
+  uint8_t active{};
+  return m.type(w) == ChatType && m.get(w + 0x30, active) && active == 0;
+}
 inline Screen screen(Memory m, P h) {
   P delegate{}, owner{}, list{};
   Screen s{};
@@ -93,7 +100,8 @@ inline Screen screen(Memory m, P h) {
       m.type(list) != 0xceba3979 ||
       !m.list(owner + 0x18, 16, [&](P p, U i) {
         if (!i && p != h) return false;
-        s = {p, i + 1};
+        if (i && inactiveChat(m, p)) return true;
+        s = {p, s.depth + 1};
         return true;
       }) || home.load() != h || !s.depth || !m.type(s.top))
     return {};
@@ -194,11 +202,11 @@ inline bool activeGrid(Memory mem, P h, Grid &out, Screen stack = {}) {
   if (stack.app()) return false;
   if (stack.depth == 1) return stack.top == h && grid(mem, h, out);
   const P w = chat.load();
-  if (!h || (w && mem.type(w) == ChatType))
+  if (!h || (w && mem.type(w) == ChatType && !inactiveChat(mem, w)))
     return false;
   Grid candidate{};
   if (!grid(mem, h, candidate) || chat.load() != w ||
-      (w && mem.type(w) == ChatType))
+      (w && mem.type(w) == ChatType && !inactiveChat(mem, w)))
     return false;
   out = candidate;
   return true;

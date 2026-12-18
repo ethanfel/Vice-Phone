@@ -162,6 +162,37 @@ def run():
         page.evaluate("vpMessageTap()")
         tick(focus=True)
         assert len(sent()) == 2
+        # Repeated Android Back during the same list exit must not close
+        # the handset. The reader can uncover only the finished home page.
+        page.evaluate('''window.destinations=[];
+            ViceAndroid.readerHome=()=>destinations.push(document.getElementById("home").hidden?"remote":"home");
+            ViceAndroid.inbox=()=>true;sent.length=0''')
+        page.locator("#apps button").first.tap()
+        assert sent()==["gridSelect"]
+        ack()
+        tick(phoneDepth=2,grid=False,tiles=None,selected=None,chat=inbox(a))
+        page.evaluate("vpExitChat();vpExitChat()")
+        assert sent()==["gridSelect","back"]
+        ack()
+        tick(chat=None,phoneDepth=2)
+        assert page.evaluate("destinations")==[]
+        tick(phoneDepth=1,grid=None)
+        expect(page.locator("#apps")).to_be_visible()
+        assert page.evaluate("destinations")==["home"]
+        tick(phoneDepth=1,grid=True,tiles=tiles,selected=0)
+        page.wait_for_timeout(300)
+        page.locator("#apps button").first.tap()
+        ack()
+        tick(phoneDepth=2,grid=False,tiles=None,selected=None,chat=inbox(a))
+        page.evaluate("vpExitChat()")
+        ack()
+        tick(chat=None,phoneDepth=2)
+        page.wait_for_timeout(1200)
+        tick()
+        expect(page.locator("#apps")).to_be_visible()
+        assert page.evaluate("destinations")==["home","home"]
+        assert sent()==["gridSelect","back","gridSelect","back"]
+        tick(phoneDepth=1,grid=True,tiles=tiles,selected=0)
         # Stable labels must follow a reordered app. Newly unlocked IDs get no guessed name.
         tick(tiles=[tiles[2], tiles[1], "aaaabbbb00000001"], selected=0)
         expect(page.locator(".picked")).to_have_attribute("aria-label", "Camera")

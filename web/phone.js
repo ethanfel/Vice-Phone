@@ -28,6 +28,12 @@ function show(next){
   window.scrollTo(0,0); update();
 }
 function navigate(next){
+  // Android routes system Back through vpBack. Commit the destination
+  // synchronously before removing a native reader from above the WebView.
+  if(window.ViceAndroid?.readerHome){
+    history.replaceState(next==='home'?null:{page:next},'','/');
+    show(next);return;
+  }
   if(page==='home'&&next!=='home') history.pushState({page:next},'','/');
   else if(next==='home'&&history.state?.page){history.back();return}
   show(next);
@@ -359,13 +365,12 @@ function stepDone(cmd){
   paintSelection();
 }
 function finishReturn(match=false){
-  if(panel?.type==='chat'){
-    stopThread();lastChat=null;
-    window.ViceAndroid?.readerHome?.();
-  }
+  const chat=panel?.type==='chat';
+  if(chat){stopThread();lastChat=null}
   returning=null;panel=null;seenApp=false;backUnconfirmed=false;
   matching=match&&state.phone===true&&!liveMode();
   navigate('home');
+  if(chat)window.ViceAndroid?.readerHome?.();
 }
 function returnApps(){
   if(returning||!panel)return;
@@ -378,12 +383,13 @@ function returnApps(){
 // The grid can remain visible underneath another app indefinitely. Require
 // an observed departure or an explicit return, never just elapsed time.
 function onGrid(){
-  return state.phone===true&&!(state.phoneDepth>1)&&(liveMode()?liveFocus:state.grid===true)&&
+  const home=state.phoneDepth===1&&state.grid!==false&&!state.uiBusy;
+  return state.phone===true&&!(state.phoneDepth>1)&&(home||(liveMode()?liveFocus:state.grid===true))&&
     (seenApp||!!returning?.acked||backUnconfirmed);
 }
 function checkReturn(){
   if(!panel)return;
-  if(state.grid===false||state.phoneDepth>1||(liveMode()&&state.phone&&state.grid==null&&!state.uiBusy&&state.focus)){
+  if(state.grid===false||state.phoneDepth>1||(liveMode()&&state.phone&&state.phoneDepth==null&&state.grid==null&&!state.uiBusy&&state.focus)){
     seenApp=true;backUnconfirmed=false;
   }
   if(state.phone===false||onGrid()){finishReturn();return}
@@ -392,6 +398,14 @@ function checkReturn(){
     // An input receipt cannot tell a submenu from the app grid. A timeout
     // only unlocks the controls. Keep the panel until the PC confirms home.
     if(performance.now()-returning.acked >= (state.grid===false?480:750)){
+      if(returning.reader){
+        // Older PCs can keep depth 2 after closing WhatUp. A deliberate
+        // list exit must not leak the remote or dispatch another Back.
+        if(state.chat?.page==='list'){returning=null;window.ViceAndroid?.readerNotice?.();return}
+        if(state.chat?.page==='thread'){returning=null;return}
+        if(performance.now()-returning.acked<1400)return;
+        finishReturn();return;
+      }
       returning=null;
       backUnconfirmed=state.grid==null&&!liveMode();
     }
@@ -704,9 +718,21 @@ if(window.ViceAndroid){
     else if(!panel)navigate('remote');
   };
   window.vpExitChat=()=>{
-    stopThread();
+    if(returning)return;
     if(route?.target?.type==='chat')stopLaunch();
-    if(panel?.type==='chat')returnApps();
+    stopThread();
+    if(!panel&&state.chat?.page==='list'){
+      panel=slots.find(s=>s.type==='chat');
+      seenApp=true;
+    }
+    if(panel?.type!=='chat'){
+      // An offline reader or a cancelled shortcut has no game panel to pop.
+      if(!panel&&page==='remote')navigate('home');
+      window.ViceAndroid.readerHome();return;
+    }
+    if(!can('back')||onGrid()){finishReturn();return}
+    returnApps();
+    if(returning)returning.reader=true;
   };
   window.vpBack=()=>{
     if(panel){returnApps();return true}

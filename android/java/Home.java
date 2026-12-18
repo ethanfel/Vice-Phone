@@ -39,12 +39,18 @@ public final class Home extends Activity {
     private void dismissReader(boolean controls){
         if(reader==null)return;
         boolean notes=reader.showingReminders();
+        // Keep the list over the WebView until the destination has drawn.
+        // Only the explicit Game controls button should expose the remote.
+        if(!notes&&!controls&&screen!=null){
+            screen.evaluateJavascript("window.vpExitChat?.()",null);
+            return;
+        }
         removeReader();
         if(notes){
             if(controls&&screen!=null)screen.evaluateJavascript("window.vpReminderControls?.()",null);
             return;
         }
-        if(screen!=null)screen.evaluateJavascript(controls?"window.vpChatControls?.()":"window.vpExitChat?.()",null);
+        if(screen!=null)screen.evaluateJavascript("window.vpChatControls?.()",null);
     }
     private void removeReader(){
         stack.removeView(reader);reader=null;chatChrome(false);
@@ -292,7 +298,16 @@ public final class Home extends Activity {
             });
         }
         @JavascriptInterface public void readerHome(){
-            handler.post(()->{if(reader!=null&&!reader.showingReminders())removeReader();});
+            handler.post(()->{
+                WebView view=screen;
+                WhatUpReader closing=reader;
+                if(view==null||closing==null||closing.showingReminders())return;
+                view.postVisualStateCallback(0,new WebView.VisualStateCallback(){
+                    @Override public void onComplete(long id){
+                        if(screen==view&&reader==closing&&!closing.showingReminders())removeReader();
+                    }
+                });
+            });
         }
         @JavascriptInterface public void readerPage(String key){
             handler.post(()->{
