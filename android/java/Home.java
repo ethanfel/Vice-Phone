@@ -39,17 +39,22 @@ public final class Home extends Activity {
     private void dismissReader(boolean controls){
         if(reader==null)return;
         boolean notes=reader.showingReminders();
-        stack.removeView(reader);reader=null;chatChrome(false);
+        removeReader();
         if(notes){
             if(controls&&screen!=null)screen.evaluateJavascript("window.vpReminderControls?.()",null);
             return;
         }
         if(screen!=null)screen.evaluateJavascript(controls?"window.vpChatControls?.()":"window.vpExitChat?.()",null);
     }
+    private void removeReader(){
+        stack.removeView(reader);reader=null;chatChrome(false);
+    }
     private void readMessages(String thread){
         if(screen==null||stack==null||Link.active==null)return;
         if(reader==null){
-            reader=new WhatUpReader(this,()->dismissReader(false),()->dismissReader(true));
+            reader=new WhatUpReader(this,()->dismissReader(false),()->dismissReader(true),key->{
+                if(screen!=null&&running)screen.evaluateJavascript("window.vpThread?.("+JSONObject.quote(key)+")",null);
+            });
             stack.addView(reader,new FrameLayout.LayoutParams(-1,-1));chatChrome(true);
         }
         reader.open(Link.active.inbox,thread);
@@ -286,6 +291,19 @@ public final class Home extends Activity {
                 if(link!=null&&link.inbox.offered)readMessages(WhatUpReader.NOTES);
             });
         }
+        @JavascriptInterface public void readerHome(){
+            handler.post(()->{if(reader!=null&&!reader.showingReminders())removeReader();});
+        }
+        @JavascriptInterface public void readerPage(String key){
+            handler.post(()->{
+                if(reader!=null&&shown!=null&&shown==Link.active&&key!=null)
+                    reader.reflect(shown.inbox,key);
+            });
+        }
+        @JavascriptInterface public void readerNotice(){
+            handler.post(()->{if(reader!=null&&running)
+                Toast.makeText(Home.this,"Game selection unconfirmed. Use Game controls.",Toast.LENGTH_SHORT).show();});
+        }
         @JavascriptInterface public boolean inbox(){
             Link link=Link.active;
             if(link==null||!link.inbox.offered)return false;
@@ -341,6 +359,7 @@ public final class Home extends Activity {
                         link.sync.enter(SystemClock.elapsedRealtime());
                     }
                     boolean followMessage=false;
+                    String followThread=pendingThread;
                     if(pendingThread!=null&&link.inbox.offered&&ready&&shown==link&&hasWindowFocus()&&!asleep()){
                         followMessage=link.takeMessageTap(pendingTap,pendingOwner)&&followApps&&!controlsLocked;
                         if(followMessage)link.sync.messageTap(SystemClock.elapsedRealtime());
@@ -357,7 +376,7 @@ public final class Home extends Activity {
                     if(reply!=null)deliver(reply);
                     String status=link.snapshot;
                     deliver(status!=null?status:"{\"live\":false,\"connecting\":true}");
-                    if(followMessage)screen.evaluateJavascript("window.vpMessageTap?.()",null);
+                    if(followMessage)screen.evaluateJavascript("window.vpMessageTap?.("+JSONObject.quote(followThread)+")",null);
                 }
             }
             handler.postDelayed(this,100);

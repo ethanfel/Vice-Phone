@@ -301,7 +301,7 @@ public final class Link extends Service {
     }
     void send(String action){
         handler.post(()->{
-            if(!locked&&connected&&action.matches("open|up|down|left|right|back|select|accept|decline|respond|photo|reminders|answer|tabLeft|tabRight|extra|options|gridSelect"))manual(action);
+            if(!locked&&connected&&action.matches("open|up|down|left|right|back|select|accept|decline|respond|photo|reminders|answer|tabLeft|tabRight|extra|options|gridSelect|(up|down|select|back):[0-9a-f]{8}"))manual(action);
         });
     }
     void alert(String group,int id,String body){

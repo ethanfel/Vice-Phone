@@ -107,12 +107,52 @@ def run():
         tick(selected=0)
         assert sent() == ["left", "gridSelect"]
         ack()
-        tick(grid=None,tiles=None,selected=None)
+        # A stale home sample used to kick the controls out after 900ms.
+        page.wait_for_timeout(1120)
+        tick()
+        expect(page.locator("#currentApp")).to_be_visible()
+        page.evaluate("""window.reflected=[]; ViceAndroid.readerPage=k=>reflected.push(k);
+                      ViceAndroid.readerHome=()=>reflected.push('home')""")
+        a,b,c="00000001","00000002","00000003"
+        def inbox(key):
+            return dict(page="list",key=key,rows=[a,b,c])
+        tick(grid=False,tiles=None,selected=None,phoneDepth=2,chat=inbox(a))
         expect(page.locator("#currentApp")).to_have_text("WhatUp")
+        page.evaluate("k=>vpThread(k)",c)
+        assert sent()[-1]=="down:"+a
+        ack()
+        tick()
+        assert len(sent())==3
+        tick(chat=inbox(b))
+        assert sent()[-1]=="down:"+b
+        ack()
+        tick(chat=inbox(c))
+        assert sent()[-1]=="select:"+c
+        ack()
+        tick(chat=dict(page="thread",key=c))
+        page.evaluate("vpThread('')")
+        assert sent()[-1]=="back:"+c
+        ack()
+        page.wait_for_timeout(230)
+        tick(chat=inbox(c))
+        expect(page.locator("#currentApp")).to_be_visible()
+        # PC opens and exits a thread. Mirroring must not inject more inputs.
+        tick(chat=dict(page="thread",key=b))
+        tick(chat=inbox(b))
+        assert page.evaluate("reflected.slice(-2)")==[b,""]
+        page.evaluate("k=>vpMessageTap(k)",a)
+        assert sent()[-1]=="up:"+b
+        ack()
+        # A changed list selection may not be accepted as the requested row.
+        tick(chat=inbox(c))
+        tick()
+        assert len(sent())==7
+        page.evaluate("sent.splice(2)")
         page.evaluate("vpMessageTap()")
         tick()
         assert len(sent()) == 2
-        tick(grid=True,tiles=tiles,selected=0)
+        tick(grid=True,tiles=tiles,selected=0,phoneDepth=1,chat=None)
+        assert page.evaluate("reflected.at(-1)")=="home"
         page.wait_for_timeout(950)
         tick()
         expect(page.locator("#apps")).to_be_visible()

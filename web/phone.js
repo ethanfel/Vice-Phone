@@ -121,7 +121,7 @@ const reminderPanel={type:'reminders',name:'Reminders'};
 const defaults=()=>Object.keys(profiles).slice(0,10).map(type=>({type,name:profiles[type][0]}));
 let slots=defaults(),remember=false,cursor=0,route=null,panel=null;
 let gridAt=0,nextInput=0,unknown=false,matching=false,returning=null;
-let panelAt=0,seenApp=false,backUnconfirmed=false;
+let seenApp=false,backUnconfirmed=false;
 const gridKey='vp-grid-021';
 try{
   // Preserve custom order and edits. The old profile IDs followed the artwork.
@@ -352,13 +352,17 @@ function advance(){
 function stepDone(cmd){
   if(!route||cmd==='open')return;
   if(cmd==='select'||cmd==='gridSelect'||cmd==='reminders'){
-    panel=route.target;panelAt=performance.now();seenApp=false;backUnconfirmed=false;
+    panel=route.target;seenApp=false;backUnconfirmed=false;
     route=null;paintSelection();buildPanel();navigate('remote');return;
   }
   if(!route.live&&!liveMode())cursor+=route.step;
   paintSelection();
 }
 function finishReturn(match=false){
+  if(panel?.type==='chat'){
+    stopThread();lastChat=null;
+    window.ViceAndroid?.readerHome?.();
+  }
   returning=null;panel=null;seenApp=false;backUnconfirmed=false;
   matching=match&&state.phone===true&&!liveMode();
   navigate('home');
@@ -371,13 +375,17 @@ function returnApps(){
   returning={sent:false,begin:performance.now()};
   checkReturn();
 }
-// A sample belonging to the launch animation may still show the old grid.
+// The grid can remain visible underneath another app indefinitely. Require
+// an observed departure or an explicit return, never just elapsed time.
 function onGrid(){
-  return state.phone===true&&(liveMode()?liveFocus:state.grid===true)&&(seenApp||performance.now()-panelAt>=900);
+  return state.phone===true&&!(state.phoneDepth>1)&&(liveMode()?liveFocus:state.grid===true)&&
+    (seenApp||!!returning?.acked||backUnconfirmed);
 }
 function checkReturn(){
   if(!panel)return;
-  if(state.grid===false){seenApp=true;backUnconfirmed=false}
+  if(state.grid===false||state.phoneDepth>1||(liveMode()&&state.phone&&state.grid==null&&!state.uiBusy&&state.focus)){
+    seenApp=true;backUnconfirmed=false;
+  }
   if(state.phone===false||onGrid()){finishReturn();return}
   if(!returning)return;
   if(returning.acked){
@@ -501,10 +509,76 @@ pad.onpointerup=e=>{
   suppressUntil=performance.now()+240;
   manualInput(Math.abs(x)>Math.abs(y)?(x<0?'left':'right'):(y<0?'up':'down'));
 };
+// Only IDs cross this boundary. The native reader owns the message content.
+// Wait for the game after every step, including Back and Enter.
+let conversation=null,lastChat=null;
+const chatID=k=>typeof k==='string'&&/^[0-9a-f]{8}$/.test(k)&&k!=='00000000';
+function stopThread(warn=false){
+  if(warn&&conversation){
+    window.ViceAndroid?.readerNotice?.();
+    lastChat=null;
+  }
+  conversation=null;
+}
+function chooseThread(key){
+  if(key!==''&&!chatID(key))return;
+  stopThread();
+  if(!window.ViceAndroid||document.hidden||blocked||returning||
+      (panel?.type!=='chat'&&route?.target.type!=='chat'&&!state.chat))return;
+  conversation={key,begin:performance.now(),visited:new Set(),step:null};
+  syncThread();
+}
+function syncThread(){
+  const c=state.chat,now=performance.now();
+  const valid=c&&chatID(c.key)&&state.phone===true&&state.grid===false&&
+    (c.page==='thread'||(c.page==='list'&&Array.isArray(c.rows)&&c.rows.length<=28&&
+      c.rows.every(chatID)&&new Set(c.rows).size===c.rows.length&&c.rows.includes(c.key)));
+  const at=valid?(c.page==='thread'?c.key:''):null;
+  if(!conversation){
+    if(valid&&at!==lastChat&&(panel?.type==='chat'||!panel))window.ViceAndroid?.readerPage?.(at);
+    lastChat=at;
+    return;
+  }
+  const task=conversation;
+  if(document.hidden||!state.live||blocked||!state.controls||!state.focus||returning||
+      state.call==='ringing'||state.call==='connected'||now-task.begin>15000){
+    stopThread(true);return;
+  }
+  if(route||request!=null||now<nextInput||state.uiBusy)return;
+  if(!valid){
+    task.waitSince??=now;
+    if(now-task.waitSince>5000)stopThread(true);
+    return;
+  }
+  task.waitSince=null;
+  if(at===task.key){lastChat=at;stopThread();return}
+  const marker=c.page+':'+c.key;
+  if(task.step===marker){
+    if(now-task.sentAt>1600)stopThread(true);
+    return;
+  }
+  if(task.visited.has(marker)||task.visited.size>=30){stopThread(true);return}
+  let cmd;
+  if(c.page==='thread'){
+    // A previous thread can still be open when switching via a notification.
+    if(task.step||(!task.key&&lastChat!==null&&lastChat!==at)){stopThread(true);return}
+    cmd='back';
+  }else{
+    const goal=c.rows.indexOf(task.key),here=c.rows.indexOf(c.key);
+    if(goal<0){stopThread(true);return}
+    if(task.direction&&here!==task.expected){stopThread(true);return}
+    cmd=here===goal?'select':here<goal?'down':'up';
+    task.direction=cmd!=='select';
+    task.expected=here+(cmd==='down'?1:-1);
+  }
+  task.step=marker;task.sentAt=now;task.visited.add(marker);
+  command(cmd+':'+c.key);
+}
+
 function message(title,explanation,canRetry=false){
   $('message').hidden=false;document.body.classList.add('lost');
   text('reason',title);text('detail',explanation);$('retry').hidden=!canRetry;
-  state={};stopLaunch();returning=null;matching=false;request=null;requestedAction=null;backUnconfirmed=false;
+  state={};stopThread();lastChat=null;stopLaunch();returning=null;matching=false;request=null;requestedAction=null;backUnconfirmed=false;
   $('callBanner').hidden=true;detachGrid();
   $('status').classList.remove('live');text('status','Offline');
 }
@@ -531,7 +605,7 @@ function receive(payload){
     if('request' in d){
       if(request!==-1)return;
       request=d.request;
-      if(request==null){stopLaunch();returning=null;toast('Action unavailable');requestedAction=null}
+      if(request==null){stopThread(true);stopLaunch();returning=null;toast('Action unavailable');requestedAction=null}
       return;
     }
     const previous=state;state=d;
@@ -551,7 +625,7 @@ function receive(payload){
     if(request!=null&&request!==-1&&d.ack===request&&d.result!==0){
       const sent=requestedAction;request=null;requestedAction=null;
       if(d.result!==1){
-        stopLaunch();returning=null;toast(d.result===3?'Game declined input':'Action unavailable');
+        stopThread(true);stopLaunch();returning=null;toast(d.result===3?'Game declined input':'Action unavailable');
       }else if(route)stepDone(sent);
       else if(returning?.sent&&sent==='back'){
         returning.acked=performance.now();
@@ -560,12 +634,12 @@ function receive(payload){
         toast(label+' input sent. Check the game for the result.',2300);
       }else if(sent==='open')toast('Open requested');
     }else if(request!=null&&performance.now()-requestTime>1400){
-      request=null;requestedAction=null;stopLaunch();returning=null;toast('No confirmation')
+      request=null;requestedAction=null;stopThread(true);stopLaunch();returning=null;toast('No confirmation')
     }
     document.body.classList.remove('lost');$('message').hidden=true;
     text('status',d.connecting?'Connecting':d.preview?'Preview':d.live?'Connected':'Paired');
     $('status').classList.toggle('live',d.live);
-    record(d);checkReturn();update();advance();
+    record(d);checkReturn();update();advance();syncThread();
 }
 function connect(){
   clearTimeout(retry);clearInterval(beat);
@@ -589,7 +663,7 @@ function connect(){
 }
 $('retry').onclick=connect;
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){stopLaunch();returning=null;matching=false}
+  if(document.hidden){stopThread();stopLaunch();returning=null;matching=false}
   if(!document.hidden&&!stopped&&socket?.readyState===3)connect();
 });
 show(history.state?.page||'home');
@@ -603,7 +677,12 @@ if(window.ViceAndroid){
   window.vpReminderControls=()=>{if(page==='home'&&!route)launch(null)};
   // A notification already opened the native reader. Reuse icon routing
   // without opening the reader again or guessing the PC conversation order.
-  window.vpMessageTap=()=>{
+  window.vpThread=chooseThread;
+  window.vpMessageTap=(key='')=>{
+    if((panel?.type==='chat'||state.chat)&&$('followApps').checked){
+      if(chatID(key))chooseThread(key);
+      return;
+    }
     if(!$('followApps').checked||blocked||document.hidden||route||returning||request!=null||
        matching||panel||state.uiBusy||!can('accept')||state.call==='ringing'||
        state.call==='connected'||!$('syncGrid').checked||state.phone==null)return;
@@ -615,14 +694,17 @@ if(window.ViceAndroid){
     }
     // PhoneSync owns opening the handset. Wait for its grid without a second Open.
     launch(i,true,true);
+    if(chatID(key))chooseThread(key);
   };
   window.vpChatControls=()=>{
+    stopThread();
     if(panel?.type==='chat'||route)return;
     const i=slots.findIndex(s=>s.type==='chat');
     if(i>=0&&page==='home'&&!unknown&&can(state.phone?'select':'open'))launch(i,true);
     else if(!panel)navigate('remote');
   };
   window.vpExitChat=()=>{
+    stopThread();
     if(route?.target?.type==='chat')stopLaunch();
     if(panel?.type==='chat')returnApps();
   };

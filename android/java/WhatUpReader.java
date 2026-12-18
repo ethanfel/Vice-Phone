@@ -12,8 +12,7 @@ import android.widget.*;
 import static android.view.ViewGroup.LayoutParams.*;
 import static android.view.Gravity.*;
 
-// An Android-only overlay. Back inside a conversation navigates the local
-// reader, never the game's menu stack. The controller opens the existing pad.
+// Only explicit reader gestures request game input. Reflected PC changes never echo.
 final class WhatUpReader extends LinearLayout {
     private static final int SECONDARY=0xff756e73;
     private final FrameLayout action;
@@ -76,8 +75,9 @@ final class WhatUpReader extends LinearLayout {
             }
         };
     }
-    WhatUpReader(Context ctx,Runnable close,Runnable controls){
-        super(ctx);exit=close;setOrientation(VERTICAL);setClickable(true);
+    private final java.util.function.Consumer<String> navigate;
+    WhatUpReader(Context ctx,Runnable close,Runnable controls,java.util.function.Consumer<String> navigate){
+        super(ctx);this.navigate=navigate;exit=close;setOrientation(VERTICAL);setClickable(true);
         setBackgroundColor(PAPER);
         LinearLayout bar=group(HORIZONTAL);
         bar.setGravity(CENTER_VERTICAL);
@@ -101,9 +101,12 @@ final class WhatUpReader extends LinearLayout {
         selected=null;selectedKey="";
         thread=key;account=book.owner;revision=-1;refresh(book);
     }
+    void reflect(WhatUpInbox book,String key){
+        if(!showingReminders()&&!thread.equals(key)&&(key.isEmpty()||book.threads.containsKey(key)))change(book,key);
+    }
     boolean showingReminders(){return NOTES.equals(thread);}
     void back(){
-        if(thread.isEmpty()||NOTES.equals(thread))exit.run();else change(inbox,"");
+        if(thread.isEmpty()||NOTES.equals(thread))exit.run();else {change(inbox,"");navigate.accept("");}
     }
     void refresh(WhatUpInbox book){
         if(book==inbox&&revision==book.changes)return;
@@ -190,7 +193,7 @@ final class WhatUpReader extends LinearLayout {
             LayoutParams badge=box(dp(11),dp(11));badge.rightMargin=dp(12);row.addView(dot,badge);
         }
         row.addView(text("›",24,0xff9caab5,false));
-        click(row,item.title+", "+snippet.getText(),()->{listY=scroll.getScrollY();change(inbox,item.id);});
+        click(row,item.title+", "+snippet.getText(),()->{listY=scroll.getScrollY();change(inbox,item.id);navigate.accept(item.id);});
         body.addView(row,box(MATCH_PARENT,WRAP_CONTENT));
         View line=new View(getContext());line.setBackgroundColor(0xffdce4eb);
         LayoutParams p=box(MATCH_PARENT,Math.max(1,dp(.65f)));p.leftMargin=dp(80);body.addView(line,p);

@@ -76,6 +76,76 @@ struct Memory {
     return get(l + 8, b) && a == b && get(field, end) && l == end;
   }
 };
+// Series 1.0.2.1: home remains interactive under an app. Its delegate links
+// to the phone's current page stack, including objects moved by the script GC.
+struct Screen {
+  P top{};
+  U depth{};
+  bool app() const { return depth > 1; }
+  bool operator==(const Screen &) const = default;
+};
+inline Screen screen(Memory m, P h) {
+  P delegate{}, owner{}, list{};
+  Screen s{};
+  if (!h || m.type(h) != 0x910d6a0f || !m.get(h + 0x18, delegate) ||
+      m.type(delegate) != 0xccda825f || !m.get(delegate + 0x28, owner) ||
+      m.type(owner) != 0x8b9612cb || !m.get(owner + 0x18, list) ||
+      m.type(list) != 0xceba3979 ||
+      !m.list(owner + 0x18, 16, [&](P p, U i) {
+        if (!i && p != h) return false;
+        s = {p, i + 1};
+        return true;
+      }) || home.load() != h || !s.depth || !m.type(s.top))
+    return {};
+  return s;
+}
+inline P unwrap(Memory m, P p) {
+  if (m.type(p) != 0x3300f2b0) return p;
+  P object{};
+  return m.get(p + 8, object) && Memory::pointer(object) ? object : 0;
+}
+constexpr U ListPage = 0x85aaee7d, ThreadPage = 0xe6d50fcc;
+struct Conversation {
+  U page{}, focus{}, count{};
+  std::array<U, 28> ids{};
+};
+inline bool chatPage(Memory m, P w, U &page) {
+  uint8_t active{};
+  return m.type(w) == ChatType && m.get(w + 0x30, active) && active == 1 &&
+         m.get(w + 16, page) && (page == ListPage || page == ThreadPage);
+}
+inline bool highlight(Memory m, P controller, P w, U &id) {
+  P model{};
+  return m.type(controller) == 0x0d85e541 && m.get(controller + 0x68, model) &&
+         model == w && m.get(controller + 8, id) && id;
+}
+inline Conversation conversation(Memory m, P w, P controller) {
+  Conversation data{};
+  if (!chatPage(m, w, data.page) || !highlight(m, controller, w, data.focus)) return {};
+  // The pinned rows and the normal inbox are independent, ordered lists.
+  bool found = false;
+  if (data.page == ListPage) {
+    for (U offset : {0x40u, 0x38u}) {
+      if (!m.list(w + offset, data.ids.size(), [&](P wrap, U) {
+        P row = unwrap(m, wrap);
+        U key{};
+        if (m.type(row) != 0xe6aaee78 || !m.get(row + 8, key) || !key ||
+            data.count == data.ids.size()) return false;
+        for (U i = 0; i < data.count; ++i)
+          if (data.ids[i] == key) return false;
+        data.ids[data.count++] = key;
+        found |= key == data.focus;
+        return true;
+      })) return {};
+    }
+    if (!found) return {};
+  }
+  U page{}, id{};
+  if (!chatPage(m, w, page) || page != data.page ||
+      !highlight(m, controller, w, id) || id != data.focus) return {};
+  return data;
+}
+
 struct Grid {
   std::array<U, 34> data{};
   U enabled{}, unread{};
@@ -120,7 +190,9 @@ inline bool grid(Memory mem, P h, Grid &out) {
 }
 // WhatUp can disappear without unregistering its old object. A nonzero
 // registration alone must not hide a validated, interactive home screen.
-inline bool activeGrid(Memory mem, P h, Grid &out) {
+inline bool activeGrid(Memory mem, P h, Grid &out, Screen stack = {}) {
+  if (stack.app()) return false;
+  if (stack.depth == 1) return stack.top == h && grid(mem, h, out);
   const P w = chat.load();
   if (!h || (w && mem.type(w) == ChatType))
     return false;
@@ -185,12 +257,18 @@ struct Reader {
       return change;
     due = tick + 450;
     Book next = current;
-    P h = home.load(), w = chat.load();
+    P h = home.load();
+    const auto stack = screen(mem, h);
+    const P w = stack.depth ? stack.top : chat.load();
+    auto currentChat = [&]() {
+      return stack.depth ? screen(mem, h) == stack : chat.load() == w;
+    };
     if (h && mem.type(h) == 0x910d6a0f) {
       Rows<32> list{};
       if (mem.list(h + 8 + 0x30, 32,
                    [&](P p, U) {
                      Row row{};
+                     p = unwrap(mem, p);
                      if (mem.type(p) != 0x3233d6b0 ||
                          !mem.get(p + 8, row.key) ||
                          !mem.get(p + 16, row.label) ||
@@ -209,34 +287,40 @@ struct Reader {
       U page{};
       mem.get(w + 16, page);
       Rows<96> threads{};
-      if (mem.list(w + 8 + 0x30, 96,
+      auto collect = [&](U offset) {
+        return mem.list(w + offset, 96,
                    [&](P p, U) {
                      Row row{};
                      uint8_t unread{};
+                     p = unwrap(mem, p);
                      if (mem.type(p) != 0xe6aaee78 ||
                          !mem.get(p + 8, row.key) ||
                          !mem.get(p + 12, row.label) ||
                          !mem.get(p + 8 + 0x3e, unread) || unread > 1 ||
-                         !row.key || !row.label)
+                         !row.key)
                        return false;
                      row.info = unread;
                      threads.merge(row);
                      return true;
-                   }) &&
-          threads.count && chat.load() == w)
+                   });
+      };
+      P pins{};
+      if (collect(0x38) && mem.get(w + 0x40, pins) && (!pins || collect(0x40)) &&
+          threads.count && currentChat())
         next.threads = threads;
       Rows<128> details{};
       if (page == 0xe6d50fcc &&
           mem.list(w + 8 + 0x40, 512,
                    [&](P p, U) {
                      Row row{};
+                     p = unwrap(mem, p);
                      if (mem.type(p) != 0x01085bc9)
                        return true; // separators and other page items
                      if (!mem.get(p + 16, row.key) || !row.key ||
                          !mem.get(p + 24, row.label))
                        return false;
                      if (!mem.list(p + 8, 16, [&](P part, U) {
-                           switch (mem.type(part)) {
+                           switch (mem.type(unwrap(mem, part))) {
                            case 0x05e39ad4:
                              row.info |= 1;
                              break;
@@ -250,7 +334,7 @@ struct Reader {
                      details.merge(row);
                      return true;
                    }) &&
-          chat.load() == w)
+          currentChat())
         for (U i = 0; i < details.count; i++)
           next.messages.merge(details.rows[i]);
     }

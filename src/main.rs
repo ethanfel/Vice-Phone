@@ -193,6 +193,7 @@ async fn connected(mut sock: WebSocket, app: App) {
     link.set(192, 0);
     let mut camera=lens::Lens::new();
     let mut feed: Option<whatup::Feed> = None;
+    let mut reader = false;
     connection_state("Connected");
     link.set(19, 2);
     let mut timer = interval(Duration::from_millis(100));
@@ -206,7 +207,7 @@ async fn connected(mut sock: WebSocket, app: App) {
         tokio::select! {
             _=timer.tick()=>{
                 if heartbeat.elapsed()>Duration::from_secs(12){break}
-                if let Some(mut data)=link.snapshot() {
+                if let Some(mut data)=if reader { link.snapshot_for(true) } else { link.snapshot() } {
                     if secure.is_some() && data["live"]==true {
                         if link.get(211)==1 {
                             data["lens"]=serde_json::json!(link.get(222));
@@ -249,16 +250,28 @@ async fn connected(mut sock: WebSocket, app: App) {
                     continue;
                 }
                 if matches!(msg.as_str(),"whatup-v1"|"whatup-v2") && secure.is_some() {
-                    if feed.is_none(){feed=Some(whatup::Feed::enable(link,msg=="whatup-v2" && link.reader_capable()));}
+                    if feed.is_none(){
+                        reader=msg=="whatup-v2" && link.reader_capable();
+                        feed=Some(whatup::Feed::enable(link,reader));
+                    }
                     continue;
                 }
                 if msg=="ping" {heartbeat=Instant::now();continue}
-                let Some(id)=action(&msg) else{break};
+                let (id, thread) = if let Some((cmd,key))=msg.split_once(':') {
+                    if !reader || secure.is_none() || key.len()!=8 || !key.bytes().all(|c| c.is_ascii_hexdigit()) { break }
+                    let Ok(thread)=u32::from_str_radix(key,16) else { break };
+                    let Some(id)=action(cmd) else { break };
+                    if thread==0 || !matches!(id,2|3|6|7) { break }
+                    (id,thread)
+                } else {
+                    let Some(id)=action(&msg) else{break};
+                    (id,0)
+                };
                 let mut accepted=None;
                 if last_input.elapsed()>=Duration::from_millis(160) {
                     ready=false;
                     if id==1 {watcher=prompts.as_deref().and_then(menu::Menu::watch)}
-                    accepted=link.post(id);
+                    accepted=if thread==0 {link.post(id)} else {link.post_checked(id,thread)};
                     if accepted.is_none() || id!=1 {watcher=None}
                     last_input=Instant::now();
                 }

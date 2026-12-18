@@ -483,15 +483,57 @@ static void attachWatchers() {
     logLine(watching ? "Vice Phone: UI observation available"
                      : "Vice Phone: UI observation unavailable, using fallback");
 }
+static phoneui::Screen phoneScreen;
+static phoneui::Conversation threadView;
+struct ChatController {
+    uintptr_t model{}, cached{}, heap{}, offset{};
+    DWORD retry{};
+    // Only while looking for a new controller, process one chunk per sample.
+    // The UI can move. Match the exact active model and validate on every use.
+    uintptr_t find(DWORD now, phoneui::Memory m, uintptr_t w) {
+        uint32_t id{};
+        if (w != model) { *this = {}; model = w; }
+        if (!w) return 0;
+        if (cached && phoneui::highlight(m, cached, w, id)) return cached;
+        if (retry && int32_t(now - retry) < 0) return 0;
+        uintptr_t start{};
+        if (!m.get(image + whatup::profile::heap_base, start) || !phoneui::Memory::pointer(start)) return 0;
+        if (heap != start || cached) { heap = start; offset = cached = 0; }
+        constexpr size_t Chunk = 512 * 1024;
+        static std::array<uintptr_t, Chunk / 8> chunk;
+        const auto address = start + offset;
+        offset += Chunk;
+        if (offset >= whatup::HeapSpan) { offset = 0; retry = now + 1500; }
+        if (!m.read(address, chunk.data(), Chunk)) return 0;
+        for (size_t i = 0; i < chunk.size(); ++i) {
+            if (chunk[i] != w || address - start + i * 8 < 0x68) continue;
+            const auto candidate = address + i * 8 - 0x68;
+            if (phoneui::highlight(m, candidate, w, id)) return cached = candidate;
+        }
+        return 0;
+    }
+};
+static ChatController controller;
 static void sampleUI(DWORD now) {
+    phoneScreen = {};
+    threadView = {};
     uiBusy = vise.blocked;
     if (!watching)
         return;
     phoneui::Memory mem{readPhone};
     auto h = phoneui::home.load();
-    if (!vise.readGrid && !uiBusy) {
+    phoneScreen = phoneui::screen(mem, h);
+    if (phoneScreen.app()) {
+        vise.state.grid = {};
+        vise.state.enabled = vise.state.unread = 0;
+        if (!uiBusy && readSlot(192) && mem.type(phoneScreen.top) == phoneui::ChatType) {
+            const auto w = phoneScreen.top;
+            const auto c = controller.find(now, mem, w);
+            if (c) threadView = phoneui::conversation(mem, w, c);
+        }
+    } else if (!vise.readGrid && !uiBusy) {
         phoneui::Grid grid{};
-        if (phoneui::activeGrid(mem, h, grid)) {
+        if (phoneui::activeGrid(mem, h, grid, phoneScreen)) {
             vise.state.grid = grid.data;
             vise.state.enabled = grid.enabled;
             vise.state.unread = grid.unread;
@@ -707,7 +749,12 @@ static void sample(DWORD now) {
     put(Minute, minute);
     put(Flags, flags);
     const auto menu = screenState(now, flags);
-    put(Screen, vise.state.grid[0] ? 2 : menu);
+    put(Screen, phoneScreen.app() ? 1 : vise.state.grid[0] ? 2 : menu);
+    put(223, phoneScreen.depth);
+    put(224, threadView.page);
+    put(225, threadView.focus);
+    put(226, threadView.count);
+    for (unsigned i = 0; i < threadView.count; ++i) put(227 + i, threadView.ids[i]);
     put(CallScreen, vise.state.call);
     put(ViseHome, vise.state.home);
     put(GridAvailable, (vise.readGrid||gridSeen) ? 1 : 0);
@@ -756,6 +803,7 @@ static bool allowed(unsigned action) {
         return vise.state.call == companion::Ringing;
     if(uiBusy && action!=Answer && action!=Decline)return false;
     if (action == GridSelect && (vise.readGrid||gridSeen)) {
+        if (phoneui::screen({readPhone}, phoneui::home.load()).app()) return false;
         const unsigned focus = vise.state.grid[1];
         if (!focus || !(vise.state.enabled & (1u << (focus - 1)))) return false;
     }
@@ -768,6 +816,20 @@ static bool allowed(unsigned action) {
     return (hud & Phone) != 0;
 }
 
+// Recheck on the script thread at dispatch, even if the player just moved
+// the selection on the PC between telemetry samples.
+static bool matchesThread(unsigned action) {
+    const unsigned expected = readSlot(255);
+    if (!expected) return true;
+    if (action != Up && action != Down && action != Back && action != Select) return false;
+    phoneui::Memory m{readPhone};
+    const auto stack = phoneui::screen(m, phoneui::home.load());
+    unsigned page{}, id{};
+    return stack.app() && stack == phoneScreen && (flags & Phone) &&
+           phoneui::chatPage(m, stack.top, page) &&
+           page == (action == Back ? phoneui::ThreadPage : phoneui::ListPage) &&
+           phoneui::highlight(m, controller.cached, stack.top, id) && id == expected;
+}
 static void commands(DWORD now) {
     if (readSlot(Status) != 2) {
         active = None;
@@ -777,7 +839,7 @@ static void commands(DWORD now) {
     if (req != ack) {
         const unsigned action = readSlot(Action);
         result = 2; // expired or unavailable
-        if (!active && now - readSlot(CommandTime) < 350 && allowed(action)) {
+        if (!active && now - readSlot(CommandTime) < 350 && allowed(action) && matchesThread(action)) {
             if (action == GridSelect || action == Reminders) rememberGrid(now);
             // A quick Back can land before the app-opening animation has
             // settled. Keep the two matching non-home samples we already

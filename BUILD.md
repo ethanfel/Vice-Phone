@@ -27,7 +27,7 @@ Packaging requires Python 3.11 or newer. Run `tools/notices` when Rust dependenc
 
 ```sh
 tools/package /path/to/ViceHook.dll
-(cd dist/0.4.6-dev.2 && sha256sum --check SHA256SUMS)
+(cd dist/0.4.6-dev.3 && sha256sum --check SHA256SUMS)
 ```
 
 The archive contains the mod, Android installer, optional ViceHook dependency, documentation, notices and source. The packager checks the DLL digest and uses a file allowlist.
@@ -54,7 +54,7 @@ The optional `tests/vise_fixture.cpp` links to the patched VISE offline core in 
 
 The Android app checks public releases from `ethanfel/Vice-Phone`. On the pairing screen tap **GitHub updates**, or open **Options → GitHub updates** after pairing. Release is the default. Dev also includes prereleases. Off stops checks. Checks run on opening the app and then at six-hour intervals while active, with a shorter retry after a network error. The app downloads a newer compatible APK into its private cache. Android requires approval for installation. If prompted to allow Vice Phone as an installation source, return and tap **Install update** again.
 
-For each release, use a unique semantic version such as `0.4.6-dev.2`, increment the Android version code across both channels and use the original signing identity. Publish a GitHub release tagged `v0.4.6-dev.2` with the standalone `VicePhone-0.4.6-dev.2.apk`. Mark experimental releases as prereleases. GitHub supplies the asset digest. Raw commits, branches, drafts and APKs inside ZIP files do not trigger updates. Switching to Release waits for a newer stable build. It never downgrades Android.
+For each release, use a unique semantic version such as `0.4.6-dev.3`, increment the Android version code across both channels and use the original signing identity. Publish a GitHub release tagged `v0.4.6-dev.3` with the standalone `VicePhone-0.4.6-dev.3.apk`. Mark experimental releases as prereleases. GitHub supplies the asset digest. Raw commits, branches, drafts and APKs inside ZIP files do not trigger updates. Switching to Release waits for a newer stable build. It never downgrades Android.
 
 The Android updater does not modify the PC plugin. If a change requires a new PC component, document it in the release notes.
 

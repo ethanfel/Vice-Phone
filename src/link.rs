@@ -127,10 +127,24 @@ impl Link {
         self.words()[idx].store(v, SeqCst)
     }
     pub fn post(&self, id: u32) -> Option<u32> {
+        self.post_checked(id, 0)
+    }
+    pub fn post_checked(&self, id: u32, thread: u32) -> Option<u32> {
+        if thread != 0
+            && (!self.has_ui()
+                || self.get(225) != thread
+                || self.get(224) != if id == 7 { 0xe6d50fcc } else { 0x85aaee7d }
+                || !matches!(id, 2 | 3 | 6 | 7))
+        {
+            return None;
+        }
         if !self.fresh() || self.get(5) & 13 != 13 || self.get(18) != self.get(12) {
             return None;
         }
         let req = self.get(18).wrapping_add(1);
+        if self.has_ui() {
+            self.set(255, thread);
+        }
         self.set(16, id);
         self.set(17, self.now());
         self.set(18, req);
@@ -140,6 +154,9 @@ impl Link {
         !cfg!(windows) || (self.get(2) > 0 && self.now().wrapping_sub(self.get(14)) < 1200)
     }
     pub fn snapshot(&self) -> Option<Value> {
+        self.snapshot_for(false)
+    }
+    pub fn snapshot_for(&self, reader: bool) -> Option<Value> {
         let seq = self.get(2);
         if seq & 1 != 0 {
             return None;
@@ -180,6 +197,29 @@ impl Link {
             v["unreadTiles"] = json!(self.get(63) & 0xffff);
             v["gridReady"] = json!(true);
         }
+        if self.has_ui() && v["phone"] == true {
+            let depth = self.get(223);
+            if (1..=16).contains(&depth) {
+                v["phoneDepth"] = json!(depth);
+            }
+            // Only a paired, encrypted WhatUp reader receives conversation IDs.
+            if reader && depth > 1 && v["grid"] == false && self.get(225) != 0 {
+                let key = format!("{:08x}", self.get(225));
+                let count = self.get(226) as usize;
+                match self.get(224) {
+                    0x85aaee7d if (1..=28).contains(&count) => {
+                        let rows: Vec<_> = (0..count)
+                            .map(|i| format!("{:08x}", self.get(227 + i)))
+                            .collect();
+                        if rows.contains(&key) {
+                            v["chat"] = json!({"page":"list", "key":key, "rows":rows});
+                        }
+                    }
+                    0xe6d50fcc => v["chat"] = json!({"page":"thread","key":key}),
+                    _ => {}
+                }
+            }
+        }
         (seq == self.get(2)).then_some(v)
     }
 }
@@ -188,6 +228,37 @@ impl Link {
 mod tests {
     use super::*;
 
+    #[test]
+    fn chat_controls_need_the_live_highlight() {
+        let link = Link::preview();
+        for (i, v) in [
+            (204, 3),
+            (5, 93),
+            (24, 1),
+            (223, 2),
+            (224, 0x85aaee7d),
+            (225, 42),
+            (226, 2),
+            (227, 41),
+            (228, 42),
+        ] {
+            link.set(i, v);
+        }
+        assert!(link.snapshot().unwrap().get("chat").is_none());
+        assert_eq!(link.snapshot_for(true).unwrap()["chat"]["key"], "0000002a");
+        assert_eq!(link.post_checked(6, 41), None);
+        assert_eq!(link.post_checked(7, 42), None);
+        assert_eq!(link.post_checked(6, 42), Some(1));
+        assert_eq!(link.get(255), 42);
+        link.set(12, 1);
+        link.set(224, 0xe6d50fcc);
+        assert_eq!(link.snapshot_for(true).unwrap()["chat"]["page"], "thread");
+        assert_eq!(link.post_checked(6, 42), None);
+        assert_eq!(link.post_checked(7, 42), Some(2));
+        link.set(12, 2);
+        assert_eq!(link.post(2), Some(3));
+        assert_eq!(link.get(255), 0);
+    }
     #[test]
     fn vise_feedback_is_optional_and_bounded() {
         let link = Link::preview();
