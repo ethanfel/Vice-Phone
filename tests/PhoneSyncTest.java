@@ -15,7 +15,19 @@ public final class PhoneSyncTest {
         return s;
     }
     public static void main(String[] args){
-        PhoneSync s=opened();
+        PhoneSync s=new PhoneSync();
+        s.configure(true,true);
+        s.enter(100);
+        s.messageTap(120);
+        expect("open",s.sample(140,true,false,null,false,false));
+        s.messageTap(150);
+        expect(null,s.sample(160,true,false,null,false,false));
+        s.messageTap(4200);
+        expect(null,s.sample(4300,true,true,true,true,false));
+        s.configure(true,false);
+        s.messageTap(5200);
+        expect(null,s.sample(5300,true,false,null,false,false));
+        s=opened();
         s.leave(true,1000);
         expect(null,s.sample(1700,true,true,null,false,false));
         expect("back",s.sample(3700,true,true,null,false,false));

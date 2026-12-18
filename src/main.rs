@@ -74,11 +74,21 @@ fn action(s: &str) -> Option<u32> {
     .position(|&a| a == s)
     .map(|i| i as u32 + 1)
 }
+// Only record connection milestones. Never write addresses, challenges or game data.
+fn connection_state(message: &str) {
+    #[cfg(windows)]
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = std::fs::write(exe.with_file_name("Connection.status"), message);
+    }
+    #[cfg(not(windows))]
+    let _ = message;
+}
 async fn socket(ws: WebSocketUpgrade, headers: HeaderMap, State(app): State<App>) -> Response {
     if headers.get("host").and_then(|v| v.to_str().ok()) != Some(&app.host)
         || headers.get("origin").and_then(|v| v.to_str().ok())
             != Some(&format!("http://{}", app.host))
     {
+        connection_state("Request reached PC but the host or origin was wrong");
         return StatusCode::FORBIDDEN.into_response();
     }
     ws.max_message_size(128)
@@ -121,6 +131,7 @@ async fn connected(mut sock: WebSocket, app: App) {
     let Ok(p) = app.pairing.try_acquire() else {
         return;
     };
+    connection_state("WebSocket reached the PC");
     let Some(auth) = hello(&mut sock).await else {
         return;
     };
@@ -132,9 +143,11 @@ async fn connected(mut sock: WebSocket, app: App) {
         (None, None)
     } else {
         let Some(h) = app.trust.start(&auth, qr) else {
+            connection_state("No matching pairing or expired QR");
             let _ = send(&mut sock, serde_json::json!({"pair":false}).to_string()).await;
             return;
         };
+        connection_state(if auth.starts_with("resume:") { "Saved phone reached PC, waiting for confirmation" } else { "New phone reached PC, waiting for confirmation" });
         if !send(&mut sock, h.hello.clone()).await {
             return;
         }
@@ -142,6 +155,7 @@ async fn connected(mut sock: WebSocket, app: App) {
             return;
         };
         let Some((c, key)) = h.finish(&answer) else {
+            connection_state("Phone did not confirm the same key");
             return;
         };
         (Some(c), key)
@@ -179,6 +193,7 @@ async fn connected(mut sock: WebSocket, app: App) {
     link.set(192, 0);
     let mut camera=lens::Lens::new();
     let mut feed: Option<whatup::Feed> = None;
+    connection_state("Connected");
     link.set(19, 2);
     let mut timer = interval(Duration::from_millis(100));
     timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -253,6 +268,7 @@ async fn connected(mut sock: WebSocket, app: App) {
     }
     link.set(192, 0);
     if link.get(211)==1{link.set(214,0);link.set(212,0);}
+    connection_state("Disconnected, waiting for phone");
     link.set(19, 5);
 }
 
@@ -335,6 +351,17 @@ impl Drop for PairPage {
         self.clear()
     }
 }
+fn advertising(status: u32, known: bool) -> bool {
+    known && matches!(status, 1 | 5)
+}
+// A QR timeout revokes the temporary token. It must not disable an existing
+// Android pairing just because the user toggled the overlay.
+fn expire_pairing(app: &Session) -> bool {
+    app.manual.store(false, Ordering::Release);
+    let known = app.trust.known();
+    app.link.set(19, if known { 5 } else { 4 });
+    known
+}
 async fn lifetime(app: App, addr: SocketAddrV4) {
     let mut page = if app.manual.load(Ordering::Acquire) {
         PairPage::new(&app.link)
@@ -359,7 +386,7 @@ async fn lifetime(app: App, addr: SocketAddrV4) {
         if status != 1 {
             page.clear()
         }
-        if status == 5 && !app.manual.load(Ordering::Acquire) && Instant::now() >= next {
+        if Instant::now() >= next && advertising(status, app.trust.known()) {
             if let Some(s) = &beacon
                 && let Some(signed) = app.trust.beacon(&app.host)
             {
@@ -378,8 +405,10 @@ async fn lifetime(app: App, addr: SocketAddrV4) {
             _ if app.manual.load(Ordering::Acquire)
                 && idle.elapsed() > Duration::from_secs(120) =>
             {
-                app.link.set(19, 4);
-                return;
+                page.clear();
+                if !expire_pairing(&app) {
+                    return;
+                }
             }
             _ => (),
         }
@@ -439,6 +468,7 @@ async fn serve(link: Link, bind: &str, port: u16) {
         .route("/dusk.svg", get(|| async { asset("image/svg+xml", ART) }))
         .route("/link", get(socket))
         .with_state(app.clone());
+    connection_state(if manual { "Listening for QR or saved phone" } else { "Listening for saved phone" });
     app.link.set(19, if manual { 1 } else { 5 });
     tokio::select! {
         _=axum::serve(tcp,r)=>app.link.set(19,3),
@@ -512,4 +542,24 @@ mod tests {
         ));
         assert!((21..=57).contains(&link.get(20)));
     }
+}
+
+#[cfg(all(test, not(windows)))]
+#[test]
+fn qr_expiration_keeps_only_saved_phones() {
+    let path=std::env::temp_dir().join(trust::random().unwrap());
+    for known in [false,true] {
+        let trust=Trust::load(Some(path.clone()));
+        if known {trust.save([7;32]).unwrap()}
+        let s=Session{link:Link::preview(),token:"test".into(),trust,
+            manual:AtomicBool::new(true),host:"127.0.0.1:17890".into(),
+            pairing:Semaphore::new(1),client:Semaphore::new(1)};
+        assert_eq!(advertising(1,known),known);
+        assert!(!advertising(2,known));
+        assert_eq!(expire_pairing(&s),known);
+        assert!(!s.manual.load(Ordering::Acquire));
+        assert_eq!(s.link.get(19),if known {5}else{4});
+        assert_eq!(advertising(s.link.get(19),known),known);
+    }
+    std::fs::remove_file(path).unwrap();
 }

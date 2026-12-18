@@ -14,6 +14,7 @@ using P = uint64_t;
 constexpr P Register = 0xa6f162820ac173a1ULL,
             Unregister = 0x74ec2c525d399f5cULL;
 constexpr U Home = 0x5af9e133, Chat = 0xface6fbe, Call = 0xdd4396c6;
+constexpr U ChatType = 0xcba665b2;
 inline std::atomic<P> home{}, chat{}, call{};
 inline void observe(P id, const P *args, int n, const P *) {
   if (!args)
@@ -117,6 +118,20 @@ inline bool grid(Memory mem, P h, Grid &out) {
   out = g;
   return true;
 }
+// WhatUp can disappear without unregistering its old object. A nonzero
+// registration alone must not hide a validated, interactive home screen.
+inline bool activeGrid(Memory mem, P h, Grid &out) {
+  const P w = chat.load();
+  if (!h || (w && mem.type(w) == ChatType))
+    return false;
+  Grid candidate{};
+  if (!grid(mem, h, candidate) || chat.load() != w ||
+      (w && mem.type(w) == ChatType))
+    return false;
+  out = candidate;
+  return true;
+}
+
 // Fixed PC-only extension after the saved order. No game pointers cross it.
 struct Row {
   U key{}, label{}, info{};
@@ -190,7 +205,7 @@ struct Reader {
         next.hasReminders = true;
       }
     }
-    if (w && mem.type(w) == 0xcba665b2) {
+    if (w && mem.type(w) == ChatType) {
       U page{};
       mem.get(w + 16, page);
       Rows<96> threads{};

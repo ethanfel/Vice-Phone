@@ -26,6 +26,15 @@ final class PhoneSync {
         deadline=now+(firstVisit?10000:5000);
         firstVisit=false;
     }
+    // A notification tap can also arrive while Home is already visible.
+    // Coalesce it with any pending foreground open on the next PC sample.
+    void messageTap(long now){
+        if(!visible||!followApps||expectingOpen(now))return;
+        cancel();
+        wantOpen=true;
+        after=now;
+        deadline=now+3500;
+    }
     void leave(boolean screenOff,long now){
         if(!visible)return;
         visible=false;

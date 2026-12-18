@@ -491,7 +491,7 @@ static void sampleUI(DWORD now) {
     auto h = phoneui::home.load();
     if (!vise.readGrid && !uiBusy) {
         phoneui::Grid grid{};
-        if (h && !phoneui::chat.load() && phoneui::grid(mem, h, grid)) {
+        if (phoneui::activeGrid(mem, h, grid)) {
             vise.state.grid = grid.data;
             vise.state.enabled = grid.enabled;
             vise.state.unread = grid.unread;

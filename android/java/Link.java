@@ -54,6 +54,20 @@ public final class Link extends Service {
     final PhoneSync sync=new PhoneSync();
     final WhatUpAlerts whatUp=new WhatUpAlerts();
     final WhatUpInbox inbox=new WhatUpInbox();
+    // Home also accepts external pairing intents. Only our own current
+    // notification may request game input, once, in the same session.
+    private String notificationTap;
+    private void clearMessageAlert(){
+        notificationTap=null;
+        manager.cancel(12);
+    }
+    boolean takeMessageTap(String tap,String owner){
+        if(tap==null||!tap.equals(notificationTap))return false;
+        notificationTap=null;
+        return connected&&authenticated&&canAct&&!locked&&lens==null&&
+            (call.isEmpty()||"idle".equals(call))&&SystemClock.elapsedRealtime()-received<1100&&
+            !inbox.owner.isEmpty()&&inbox.owner.equals(owner);
+    }
     private boolean autoReply;
     private long autoAck=-1;
     private int manualReplies;
@@ -271,7 +285,7 @@ public final class Link extends Service {
             clearCall();
             resetPrompt();
             if(connected){lostAt=SystemClock.elapsedRealtime();manager.notify(1,connection("Waiting for your game"));}
-            inbox.reset();manager.cancel(12);
+            inbox.reset();clearMessageAlert();
             if(lens!=null)lens.close();cameraState=-1;
             connected=false;authenticated=false;snapshot=null;reply=null;baseline=false;phone=null;socket=null;
             sync.reset();autoReply=false;autoAck=-1;manualReplies=0;
@@ -319,7 +333,7 @@ public final class Link extends Service {
                 if(connected&&authenticated&&inbox.offered){
                     String previous=inbox.owner;
                     inbox.packet(d);
-                    if(!previous.isEmpty()&&!previous.equals(inbox.owner))manager.cancel(12);
+                    if(!previous.isEmpty()&&!previous.equals(inbox.owner))clearMessageAlert();
                 }
                 return;
             }
@@ -349,7 +363,9 @@ public final class Link extends Service {
                             body=combined.toString();
                         }
                         String title=!group&&!sender.isEmpty()?sender+" · WhatUp":"WhatUp · GTA VI";
+                        notificationTap=java.util.UUID.randomUUID().toString();
                         Intent go=new Intent(this,Home.class).setAction(Home.READ_WHATUP)
+                            .putExtra("messageTap",notificationTap)
                             .putExtra("thread",thread).putExtra("owner",d.optString("owner",""))
                             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
                         PendingIntent tap=PendingIntent.getActivity(this,12,go,
@@ -381,7 +397,7 @@ public final class Link extends Service {
             if(!d.getBoolean("live")){
                 // The bridge can connect before the first game tick. Retain the
                 // short foreground trigger only during that initial handshake.
-                if(baseline){sync.reset();inbox.clear();manager.cancel(12);}
+                if(baseline){sync.reset();inbox.clear();clearMessageAlert();}
                 clearCall();prompt(false);baseline=false;phone=null;
                 return;
             }

@@ -87,6 +87,41 @@ def run():
         tick()
         assert sent().count("gridSelect") == 1 and sent().count("right") == 2
         expect(page.locator("#shortcutCancel")).to_be_hidden()
+        # A tapped notification uses the native reader once. No game input
+        # while following is disabled or while the PC cannot confirm the grid.
+        page.evaluate("sent.length=0;vpMessageTap()")
+        assert sent() == []
+        page.evaluate("document.getElementById('followApps').click()")
+        tick(phone=False,grid=None,tiles=None,selected=None,gridReady=False,opening=True)
+        page.evaluate("ViceAndroid.inbox=()=>{throw Error('reader reopened')};vpMessageTap()")
+        tick()
+        assert sent() == []
+        tick(phone=True,opening=False)
+        tick()
+        assert sent() == []
+        tick(grid=True,tiles=tiles,selected=1,gridReady=True)
+        page.wait_for_timeout(315)
+        tick()
+        assert sent() == ["left"]
+        ack()
+        tick(selected=0)
+        assert sent() == ["left", "gridSelect"]
+        ack()
+        tick(grid=None,tiles=None,selected=None)
+        expect(page.locator("#currentApp")).to_have_text("WhatUp")
+        page.evaluate("vpMessageTap()")
+        tick()
+        assert len(sent()) == 2
+        tick(grid=True,tiles=tiles,selected=0)
+        page.wait_for_timeout(950)
+        tick()
+        expect(page.locator("#apps")).to_be_visible()
+        tick(call="ringing")
+        page.evaluate("vpMessageTap()")
+        tick(call="idle",focus=False)
+        page.evaluate("vpMessageTap()")
+        tick(focus=True)
+        assert len(sent()) == 2
         # Stable labels must follow a reordered app. Newly unlocked IDs get no guessed name.
         tick(tiles=[tiles[2], tiles[1], "aaaabbbb00000001"], selected=0)
         expect(page.locator(".picked")).to_have_attribute("aria-label", "Camera")

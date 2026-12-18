@@ -23,7 +23,7 @@ public final class Home extends Activity {
     private void closeLens(){
         if(shown!=null&&shown.lens!=null)shown.lens.close();
     }
-    private String pendingThread,pendingOwner;
+    private String pendingThread,pendingOwner,pendingTap;
     private void chatChrome(boolean open){
         if(stack!=null)stack.setBackgroundColor(open?WhatUpArt.PAPER:dark);
         if(screen!=null)screen.setImportantForAccessibility(open?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
@@ -130,6 +130,7 @@ public final class Home extends Activity {
             String key=i.getStringExtra("thread");
             pendingThread=key!=null&&key.matches("[0-9a-f]{8}")?key:"";
             pendingOwner=i.getStringExtra("owner");
+            pendingTap=i.getStringExtra("messageTap");
             i.setAction(null);
         }
         if(Link.active!=null){if(screen==null)dashboard();return;}
@@ -339,9 +340,12 @@ public final class Home extends Activity {
                         link.sync.configure(followLock,followApps);
                         link.sync.enter(SystemClock.elapsedRealtime());
                     }
-                    if(pendingThread!=null&&link.inbox.offered){
+                    boolean followMessage=false;
+                    if(pendingThread!=null&&link.inbox.offered&&ready&&shown==link&&hasWindowFocus()&&!asleep()){
+                        followMessage=link.takeMessageTap(pendingTap,pendingOwner)&&followApps&&!controlsLocked;
+                        if(followMessage)link.sync.messageTap(SystemClock.elapsedRealtime());
                         readMessages(link.inbox.owner.isEmpty()||link.inbox.owner.equals(pendingOwner)?pendingThread:"");
-                        pendingThread=pendingOwner=null;
+                        pendingThread=pendingOwner=pendingTap=null;
                     }
                     if(reader!=null)reader.refresh(link.inbox);
                     int notes=link.inbox.reminders==null?-1:link.inbox.reminders.size();
@@ -353,6 +357,7 @@ public final class Home extends Activity {
                     if(reply!=null)deliver(reply);
                     String status=link.snapshot;
                     deliver(status!=null?status:"{\"live\":false,\"connecting\":true}");
+                    if(followMessage)screen.evaluateJavascript("window.vpMessageTap?.()",null);
                 }
             }
             handler.postDelayed(this,100);

@@ -284,10 +284,10 @@ function stopLaunch(reason){
 $('shortcutCancel').onclick=()=>stopLaunch('Shortcut cancelled');
 $('openPhone').onclick=()=>manualInput(state.phone?'select':'open');
 $('reminderBar').onclick=()=>launch(null);
-function launch(i,controlsOnly=false){
+function launch(i,controlsOnly=false,notification=false){
   if(!controlsOnly&&i!==null&&slots[i]?.type==='chat'&&window.ViceAndroid?.inbox?.()){
     // The local reader can open even while game controls are locked.
-    if(!can(state.phone?'select':'open')||unknown||matching)return;
+    if(!can(state.phone?'select':'open')||(unknown&&!liveMode())||matching)return;
   }
   if(route||request!=null||matching||returning)return;
   if(state.phone==null||!can(state.phone?'select':'open')){
@@ -299,8 +299,8 @@ function launch(i,controlsOnly=false){
     return;
   }
   const now=performance.now();
-  route={goal:i,target:i===null?reminderPanel:slots[i],begin:now,opened:state.phone,opening:false,started:false,
-         live:liveMode(),key:keys?.[i]};
+  route={goal:i,target:i===null?reminderPanel:slots[i],begin:now,opened:state.phone,opening:notification,started:false,
+         live:notification||liveMode(),key:keys?.[i]};
   paintSelection();advance();
 }
 function nextMove(here,goal){
@@ -601,6 +601,21 @@ if(window.ViceAndroid){
   };
   $('reminderRead').onclick=()=>ViceAndroid.reminders?.();
   window.vpReminderControls=()=>{if(page==='home'&&!route)launch(null)};
+  // A notification already opened the native reader. Reuse icon routing
+  // without opening the reader again or guessing the PC conversation order.
+  window.vpMessageTap=()=>{
+    if(!$('followApps').checked||blocked||document.hidden||route||returning||request!=null||
+       matching||panel||state.uiBusy||!can('accept')||state.call==='ringing'||
+       state.call==='connected'||!$('syncGrid').checked||state.phone==null)return;
+    const i=slots.findIndex(s=>s.type==='chat');
+    if(i<0||(state.grid===false&&state.phone))return;
+    if(page!=='home'){
+      history.replaceState(null,'','/');
+      show('home');
+    }
+    // PhoneSync owns opening the handset. Wait for its grid without a second Open.
+    launch(i,true,true);
+  };
   window.vpChatControls=()=>{
     if(panel?.type==='chat'||route)return;
     const i=slots.findIndex(s=>s.type==='chat');

@@ -9,6 +9,20 @@ int main() {
   Grid grid1;
   assert(grid(mem, P(&h), grid1) && grid1.data[0] == 1 && grid1.enabled == 1 &&
          grid1.unread == 1);
+  assert(!activeGrid(mem, P(&h), grid1)); // WhatUp still active
+  Obj stale{};
+  chat.store(P(&stale)); // destroyed without Unregister
+  assert(activeGrid(mem, P(&h), grid1) && grid1.data[1] == 1);
+  h.put(8 + 0x40, 0u);
+  assert(!activeGrid(mem, P(&h), grid1)); // no input during transition
+  h.put(8 + 0x40, 1u);
+  Memory switching{[](P p, void *out, size_t n) {
+    if (p == P(&t) + 8) chat.store(P(&w));
+    std::memcpy(out, (void *)p, n);
+    return true;
+  }};
+  assert(!activeGrid(switching, P(&h), grid1));
+  assert(chat.load() == P(&w));
   h.put(8 + 0x44, 78u);
   assert(!grid(mem, P(&h), grid1));
   Reader ui;
