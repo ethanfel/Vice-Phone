@@ -4,13 +4,13 @@
 
 Use your phone as a companion to GTA VI Series 1.0.2.1. Open in-game apps, control the camera, track a waypoint and check your speed. This build is a work in progress.
 
-**[Android preview 0.4.6-dev.5](https://github.com/ethanfel/Vice-Phone/releases/tag/v0.4.6-dev.5)** · [Stable 0.4.1](https://github.com/ethanfel/Vice-Phone/releases/tag/v0.4.1)
+**[Android preview 0.4.6-dev.6](https://github.com/ethanfel/Vice-Phone/releases/tag/v0.4.6-dev.6)** · [Stable 0.4.1](https://github.com/ethanfel/Vice-Phone/releases/tag/v0.4.1)
 
 Choose one PC edition per mod profile. Both use the same local port.
 
 | Edition | Download | What you get |
 |---|---|---|
-| Android 8+ | [PC + APK](https://github.com/ethanfel/Vice-Phone/releases/download/v0.4.6-dev.5/VicePhone-0.4.6-dev.5.zip) | Notifications, lock and app sync, touch and gyro camera controls, optional Linux preview |
+| Android 8+ | [PC + APK](https://github.com/ethanfel/Vice-Phone/releases/download/v0.4.6-dev.6/VicePhone-0.4.6-dev.6.zip) | Notifications, lock and app sync, touch and gyro camera controls, optional Linux preview |
 | Universal | [PC + web app 0.4.6-dev.1](https://github.com/ethanfel/Vice-Phone/releases/download/v0.4.6-dev.1/VicePhone-0.4.6-dev.1-universal.zip) | iPhone, Android and desktop browsers, Home Screen shortcut, touch camera, navigation and driving dashboard |
 
 ## Install
@@ -19,7 +19,7 @@ Choose one PC edition per mod profile. Both use the same local port.
 2. For standalone ViceHook, use the included `dependency/ViceHook.dll` 0.13.0 if needed. If you use [VISE 0.7.1](docs/vise.md), keep its own DLL.
 3. Start the game and press **Alt + Home**. Keep the PC and phone on the same trusted home network.
 
-**Android** · Install the [signed APK](https://github.com/ethanfel/Vice-Phone/releases/download/v0.4.6-dev.5/VicePhone-0.4.6-dev.5.apk). In Vice Phone, tap **Scan PC code**. If the PC is already paired, open the app to reconnect.
+**Android** · Install the [signed APK](https://github.com/ethanfel/Vice-Phone/releases/download/v0.4.6-dev.6/VicePhone-0.4.6-dev.6.apk). In Vice Phone, tap **Scan PC code**. If the PC is already paired, open the app to reconnect.
 
 **Universal** · Scan the QR using your phone camera. On iPhone, open in Safari and use **Share → Add to Home Screen**. Open the shortcut before entering the eight-digit code. Universal uses unencrypted local HTTP. [Universal setup](universal/README.md)
 

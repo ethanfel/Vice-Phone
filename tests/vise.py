@@ -233,6 +233,26 @@ def run():
             tick(phoneDepth=1,grid=True,tiles=tiles,selected=6)
             expect(page.locator("#apps")).to_be_visible()
         tick(selected=0,enabledTiles=511)
+        # Generic controls after opening an app on the PC. Back out of
+        # Options, wait inside Snapmatic, then leave the app with system Back.
+        page.evaluate("sent.length=0;navigate('remote')")
+        tick(phoneDepth=2,grid=False,tiles=None,selected=None)
+        expect(page.locator("#currentApp")).to_have_text("Controls")
+        page.wait_for_timeout(550)
+        page.locator('#remote [data-cmd="back"]').tap()
+        assert sent()==["back"]
+        ack()
+        page.wait_for_timeout(550)
+        tick()
+        expect(page.locator("#remote")).to_be_visible()
+        assert page.evaluate("vpBack()")
+        assert sent()==["back","back"]
+        ack()
+        page.wait_for_timeout(550)
+        tick()
+        tick(phoneDepth=1,grid=True,tiles=tiles,selected=5)
+        expect(page.locator("#apps")).to_be_visible()
+        assert sent()==["back","back"]
         # Stable labels must follow a reordered app. Newly unlocked IDs get no guessed name.
         tick(tiles=[tiles[2], tiles[1], "aaaabbbb00000001"], selected=0)
         expect(page.locator(".picked")).to_have_attribute("aria-label", "Camera")

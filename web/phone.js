@@ -19,7 +19,7 @@ function toast(t,duration=1650){
 function show(next){
   if(next!=='home'){stopLaunch();matching=false}
   clearTimeout(notifyTimer);$('toast').hidden=true;
-  if(next!=='remote'){panel=null;buildPanel()}
+  if(next!=='remote'){panel=null;trackingRemote=false;buildPanel()}
   page=next;
   all('main>section').forEach(section=>section.hidden=section.id!==page);
   $('remote').hidden=page!=='remote';
@@ -127,7 +127,7 @@ const reminderPanel={type:'reminders',name:'Reminders'};
 const defaults=()=>Object.keys(profiles).slice(0,10).map(type=>({type,name:profiles[type][0]}));
 let slots=defaults(),remember=false,cursor=0,route=null,panel=null;
 let gridAt=0,nextInput=0,unknown=false,matching=false,returning=null;
-let seenApp=false,backUnconfirmed=false;
+let seenApp=false,backUnconfirmed=false,trackingRemote=false;
 const gridKey='vp-grid-021';
 try{
   // Preserve custom order and edits. The old profile IDs followed the artwork.
@@ -396,8 +396,15 @@ function finishReturn(match=false){
   navigate('home');
   if(chat)window.ViceAndroid?.readerHome?.();
 }
+// When an app was opened on the PC the generic remote has no shortcut
+// panel. Follow a deliberate Back from that app, leaving ordinary use of
+// the directional pad on the home screen alone.
+function remoteApp(){
+  return page==='remote'&&state.phone===true&&(state.phoneDepth>1||state.grid===false);
+}
 function returnApps(){
-  if(returning||!panel)return;
+  if(returning||(!panel&&!remoteApp()))return;
+  if(!panel){trackingRemote=true;seenApp=true}
   if(state.phone===false||onGrid()){finishReturn();return}
   if(!can('back')){toast('Focus the game or use the PC grid shortcut.');return}
   // Never send repeated blind backs. A second one at the grid closes the phone.
@@ -412,7 +419,7 @@ function onGrid(){
     (seenApp||!!returning?.acked||backUnconfirmed);
 }
 function checkReturn(){
-  if(!panel)return;
+  if(!panel&&!trackingRemote)return;
   if(state.grid===false||state.phoneDepth>1||(liveMode()&&state.phone&&state.phoneDepth==null&&state.grid==null&&!state.uiBusy&&state.focus)){
     seenApp=true;backUnconfirmed=false;
   }
@@ -447,7 +454,7 @@ $('alreadyHome').onclick=()=>{
 function manualInput(cmd){
   if(route){stopLaunch('Shortcut cancelled');if(cmd!=='answer')return}
   if(request!=null||returning)return;
-  if(panel&&cmd==='back'){returnApps();return}
+  if((panel||remoteApp())&&cmd==='back'){returnApps();return}
   if(panel)backUnconfirmed=false;
   if(page==='home'&&cmd==='select'&&!unknown){launch(cursor);return}
   if(page==='remote'&&!panel&&['left','right','up','down','select'].includes(cmd))unknown=true;
@@ -759,7 +766,7 @@ if(window.ViceAndroid){
     if(returning)returning.reader=true;
   };
   window.vpBack=()=>{
-    if(panel){returnApps();return true}
+    if(panel||remoteApp()){returnApps();return true}
     if(page==='home')return false;
     navigate('home');return true;
   };

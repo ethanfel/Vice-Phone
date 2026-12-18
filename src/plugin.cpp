@@ -501,7 +501,11 @@ struct ControllerLookup {
         if (heap != start || cached) { heap = start; offset = cached = 0; }
         constexpr size_t Chunk = 512 * 1024;
         static std::array<uintptr_t, Chunk / 8> chunk;
-        const auto address = start + offset;
+        // Script controllers are often allocated near their model. Start
+        // there and wrap once, keeping the same one-chunk budget per tick.
+        const auto first = w >= start && w - start < whatup::HeapSpan
+                               ? (w - start) / Chunk * Chunk : 0;
+        const auto address = start + (first + offset) % whatup::HeapSpan;
         offset += Chunk;
         if (offset >= whatup::HeapSpan) { offset = 0; retry = now + 1500; }
         if (!m.read(address, chunk.data(), Chunk)) return 0;
@@ -522,7 +526,11 @@ static void sampleUI(DWORD now) {
         return;
     phoneui::Memory mem{readPhone};
     auto h = phoneui::home.load();
-    phoneScreen = phoneui::screen(mem, h);
+    uintptr_t cursor{};
+    uint8_t shown{};
+    if (!uiBusy && h && mem.type(h) == 0x910d6a0f && mem.get(h + 0x98, shown) && shown == 1)
+        cursor = homeController.find(now, mem, h, 0x70, phoneui::homeControllerMatches);
+    phoneScreen = phoneui::screen(mem, h, cursor);
     if (phoneScreen.app()) {
         vise.state.grid = {};
         vise.state.enabled = vise.state.unread = 0;
@@ -536,10 +544,6 @@ static void sampleUI(DWORD now) {
         }
     } else if (!vise.readGrid && !uiBusy) {
         phoneui::Grid grid{};
-        uint32_t label{};
-        uintptr_t cursor{};
-        if (h && mem.type(h) == 0x910d6a0f && mem.get(h + 0x4c, label) && label == phoneui::Unavailable)
-            cursor = homeController.find(now, mem, h, 0x70, phoneui::homeControllerMatches);
         if (phoneui::activeGrid(mem, h, grid, phoneScreen, cursor)) {
             vise.state.grid = grid.data;
             vise.state.enabled = grid.enabled;
@@ -810,7 +814,7 @@ static bool allowed(unsigned action) {
         return vise.state.call == companion::Ringing;
     if(uiBusy && action!=Answer && action!=Decline)return false;
     if (action == GridSelect && (vise.readGrid||gridSeen)) {
-        if (phoneui::screen({readPhone}, phoneui::home.load()).app()) return false;
+        if (phoneui::screen({readPhone}, phoneui::home.load(), homeController.cached).app()) return false;
         const unsigned focus = vise.state.grid[1];
         if (!focus || !(vise.state.enabled & (1u << (focus - 1)))) return false;
     }
@@ -830,7 +834,7 @@ static bool matchesThread(unsigned action) {
     if (!expected) return true;
     if (action != Up && action != Down && action != Back && action != Select) return false;
     phoneui::Memory m{readPhone};
-    const auto stack = phoneui::screen(m, phoneui::home.load());
+    const auto stack = phoneui::screen(m, phoneui::home.load(), homeController.cached);
     unsigned page{}, id{};
     return stack.app() && stack == phoneScreen && (flags & Phone) &&
            phoneui::chatPage(m, stack.top, page) &&

@@ -91,12 +91,42 @@ inline bool inactiveChat(Memory m, P w) {
   uint8_t active{};
   return m.type(w) == ChatType && m.get(w + 0x30, active) && active == 0;
 }
-inline Screen screen(Memory m, P h) {
+inline bool homeControllerMatches(Memory m, P c, P h) {
+  P model{};
+  return h && m.type(c) == 0xa2f94e85 && m.get(c + 0x70, model) && model == h;
+}
+// The app registry retains closed models. The home controller, in contrast,
+// loses input focus for the entire time an app or its submenus are open.
+// Validate its owner and identity before trusting this build-specific flag.
+enum class GridFocus { Unknown, Icons, App };
+inline GridFocus gridFocus(Memory m, P c, P h, P owner) {
+  P parent{};
+  U id{}, modelId{};
+  uint16_t flags{}, after{};
+  uint8_t input{}, shown{};
+  if (!homeControllerMatches(m, c, h) || !m.get(c + 0x10, parent) ||
+      parent != owner || !m.get(c + 12, id) || !id ||
+      !m.get(h + 12, modelId) || modelId != id ||
+      !m.get(c + 8, flags) || (flags != 0x100 && flags != 0x101) ||
+      !m.get(h + 0x48, input) || input != 1 ||
+      !m.get(h + 0x98, shown) || shown != 1 ||
+      !m.get(c + 8, after) || after != flags || home.load() != h)
+    return GridFocus::Unknown;
+  return flags == 0x101 ? GridFocus::Icons : GridFocus::App;
+}
+inline Screen screen(Memory m, P h, P controller = 0) {
   P delegate{}, owner{}, list{};
+  if (!h || m.type(h) != 0x910d6a0f || !m.get(h + 0x18, delegate) ||
+      m.type(delegate) != 0xccda825f || !m.get(delegate + 0x28, owner) ||
+      m.type(owner) != 0x8b9612cb || !m.get(owner + 0x18, list) ||
+      m.type(list) != 0xceba3979)
+    return {};
+  const auto focus = gridFocus(m, controller, h, owner);
+  U opened{};
+  if (focus == GridFocus::App) m.get(controller + 0xb8, opened);
   Screen s{};
-  // Other apps (including News) also stay registered after Back. Only
-  // filter an inactive model if it belongs to this phone and its app ID
-  // occurs in this grid. Unknown overlays must keep blocking shortcuts.
+  // Fallback while locating the controller. Only these observed models
+  // use the byte at +0x30 for activity. Fitness stores unrelated data there.
   std::array<U, 16> ids{};
   bool checked = false, valid = false;
   auto inactive = [&](P p) {
@@ -104,7 +134,9 @@ inline Screen screen(Memory m, P h) {
     P link{}, parent{};
     U id{};
     uint8_t active{};
-    if (!m.type(p) || !m.get(p + 0x30, active) || active ||
+    const U type = m.type(p);
+    if ((type != 0xc6704f89 && type != 0x09d28e26) ||
+        !m.get(p + 0x30, active) || active ||
         !m.get(p + 12, id) || !id || !m.get(p + 0x18, link) ||
         m.type(link) != 0xccda825f || !m.get(link + 0x28, parent) ||
         parent != owner) return false;
@@ -119,17 +151,23 @@ inline Screen screen(Memory m, P h) {
     return valid && std::find(ids.begin(), ids.end(), id) != ids.end() &&
            m.get(p + 0x30, active) && !active;
   };
-  if (!h || m.type(h) != 0x910d6a0f || !m.get(h + 0x18, delegate) ||
-      m.type(delegate) != 0xccda825f || !m.get(delegate + 0x28, owner) ||
-      m.type(owner) != 0x8b9612cb || !m.get(owner + 0x18, list) ||
-      m.type(list) != 0xceba3979 ||
-      !m.list(owner + 0x18, 16, [&](P p, U i) {
-        if (!i && p != h) return false;
-        if (i && inactive(p)) return true;
-        s = {p, s.depth + 1};
+  if (!m.list(owner + 0x18, 16, [&](P p, U i) {
+        if (!i) {
+          if (p != h) return false;
+          s = {h, 1};
+        } else if (focus == GridFocus::App) {
+          // A cached model after the open app must not replace its identity.
+          U id{};
+          if (opened && m.get(p + 12, id) && id == opened && m.type(p))
+            s = {p, 2};
+        } else if (focus == GridFocus::Unknown && !inactive(p)) {
+          s = {p, s.depth + 1};
+        }
         return true;
       }) || home.load() != h || !s.depth || !m.type(s.top))
     return {};
+  // Keep the grid blocked even while an app is still registering.
+  if (focus == GridFocus::App && !s.app()) return {0, 2};
   return s;
 }
 inline P unwrap(Memory m, P p) {
@@ -186,10 +224,6 @@ struct Grid {
 // An unavailable icon replaces the highlighted label with a status message.
 // The home controller retains both the zero-based slot and the app ID.
 constexpr U Unavailable = 0x29a913f4;
-inline bool homeControllerMatches(Memory m, P c, P h) {
-  P model{};
-  return h && m.type(c) == 0xa2f94e85 && m.get(c + 0x70, model) && model == h;
-}
 inline bool grid(Memory mem, P h, Grid &out, P controller = 0) {
   if (mem.type(h) != 0x910d6a0f)
     return false;

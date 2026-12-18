@@ -95,6 +95,46 @@ int main() {
   Obj homeCtrl{}, homeClass{};
   homeCtrl.type(homeClass, 0xa2f94e85);
   homeCtrl.put(0x70, &h);
+  // Back from Fitness changes controller focus but leaves its model and
+  // non-boolean payload unchanged. Reopening WhatUp must select its model
+  // even when a closed Fitness model follows it in the registry.
+  stack.put(16, 3u);
+  h.put(12, 0x0b4a69c4u);
+  homeCtrl.put(12, 0x0b4a69c4u);
+  homeCtrl.put(0x10, &owner);
+  other.type(classes[4], 0x60377c13);
+  other.put(12, 0x00945ad8u);
+  other.put(0x30, 0xe5fc11cdu);
+  t.put(8, 0x00945ad8u);
+  homeCtrl.put(0xb8, 0x00945ad8u);
+  auto current = [&] { return screen(mem, P(&h), P(&homeCtrl)); };
+  homeCtrl.put(8, 0x100u);
+  assert(current().top == P(&other) && current().app());
+  assert(!activeGrid(mem, P(&h), grid1, current(), P(&homeCtrl)));
+  homeCtrl.put(8, 0x101u);
+  assert(current().top == P(&h) && current().depth == 1);
+  assert(activeGrid(mem, P(&h), grid1, current(), P(&homeCtrl)));
+  homeCtrl.put(0x10, &stale);
+  assert(current().app()); // stale controller cannot restore the grid
+  homeCtrl.put(0x10, &owner);
+  homeCtrl.put(8, 0x102u);
+  assert(current().app());
+  homeCtrl.put(8, 0x100u);
+  homeCtrl.put(0xb8, 0xde4c1007u);
+  w.put(12, 0xde4c1007u);
+  w.put(0x30, 1u);
+  assert(current().top == P(&w) && current().depth == 2);
+  w.put(0x30, 0u);
+  homeCtrl.put(0xb8, 0x590c3b27u);
+  assert(current().app() && !current().top); // registering
+  other.type(classes[4], 0x09d28e26);
+  other.put(12, 0x590c3b27u);
+  other.put(0x30, 1u);
+  assert(current().top == P(&other)); // still in Snapmatic after Options
+  other.put(0x30, 0u);
+  homeCtrl.put(8, 0x101u);
+  assert(current().top == P(&h));
+  stack.put(16, 2u);
   homeCtrl.put(0xbc, 0u);
   homeCtrl.put(0xc0, 0x25584db6u);
   t.put(8, 0x25584db6u);
